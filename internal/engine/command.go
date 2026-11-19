@@ -397,7 +397,12 @@ func placedCommand(
 		"timeout_ms": int(action.Timeout.Milliseconds()),
 	}
 
-	waited, err := frame.Opts.Deps.HerdrCall("pane.wait_for_output", waitParams)
+	var waited map[string]any
+	if frame.Opts.Deps.WaitReady != nil {
+		waited, err = frame.Opts.Deps.WaitReady(placed, action.ReadyWhen, action.Timeout)
+	} else {
+		waited, err = frame.Opts.Deps.HerdrCall("pane.wait_for_output", waitParams)
+	}
 	if err != nil {
 		return DispatchFailure("run", err)
 	}

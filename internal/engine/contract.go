@@ -132,6 +132,9 @@ type TranscriptTextOpts struct {
 }
 
 type RunnerDeps struct {
+	PlaceProgram     func(PlaceOpts) (PlacedPane, error)
+	WaitReady        func(PlacedPane, string, time.Duration) (map[string]any, error)
+	SendTurn         func(target, prompt string, background bool, timeout time.Duration) error
 	HerdrCall        func(method string, params map[string]any) (map[string]any, error)
 	NotificationShow func(title string, body *string) error
 	AgentStatus      func(target string) (string, error)

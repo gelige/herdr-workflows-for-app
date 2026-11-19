@@ -3,6 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/aorumbayev/herdr-workflows/internal/config"
 	"github.com/aorumbayev/herdr-workflows/internal/workflow"
@@ -145,15 +147,19 @@ func desktopTree(wf *workflow.Definition, seen map[*workflow.Definition]bool) er
 				return fmt.Errorf("%s: %w", at, err)
 			}
 		case workflow.RunAction:
-			if a.Pane != nil || a.ReadyWhen != "" || a.Background {
-				return fmt.Errorf("%s: desktop does not support placed run", at)
+			if err := desktopPlacement(at, wf.Inputs, a.Pane, a.Background); err != nil {
+				return err
+			}
+		case workflow.AgentAction:
+			if err := desktopPlacement(at, wf.Inputs, a.Pane, a.Background); err != nil {
+				return err
 			}
 		case workflow.HerdrAction:
 			return fmt.Errorf("%s: desktop does not support herdr: %s", at, a.Method)
 		default:
 			return fmt.Errorf("%s: desktop does not support %s", at, workflow.ActionKind(step.Action))
 		}
-		return desktopRefs(at, workflow.TemplateRefs([]workflow.Step{step}, nil, nil))
+		return desktopRefs(at, wf, workflow.TemplateRefs([]workflow.Step{step}, nil, nil))
 	}
 	for i, step := range wf.Steps {
 		label := fmt.Sprintf("step %d", i+1)
@@ -169,17 +175,56 @@ func desktopTree(wf *workflow.Definition, seen map[*workflow.Definition]bool) er
 			return err
 		}
 	}
-	return desktopRefs(wf.Name+": returns", workflow.TemplateRefs(nil, wf.Returns, nil))
+	return desktopRefs(wf.Name+": returns", wf, workflow.TemplateRefs(nil, wf.Returns, nil))
 }
 
-func desktopRefs(at string, refs []workflow.TemplatePath) error {
+func desktopRefs(at string, wf *workflow.Definition, refs []workflow.TemplatePath) error {
 	for _, ref := range refs {
 		if ref.Root == "context" && len(ref.Segments) > 0 {
 			switch ref.Segments[0] {
-			case "agent", "transcript", "transcript_file", "selection", "worktree":
+			case "selection", "worktree":
 				return fmt.Errorf("%s: desktop does not provide context.%s", at, ref.Segments[0])
 			}
 		}
+		if ref.Root != "steps" || len(ref.Segments) < 2 {
+			continue
+		}
+		path := strings.Join(ref.Segments[1:], ".")
+		for _, step := range wf.Steps {
+			if step.ID != ref.Segments[0] {
+				continue
+			}
+			switch a := step.Action.(type) {
+			case workflow.AgentAction:
+				if strings.HasPrefix(path, "agent.") && !slices.Contains([]string{"agent.agent", "agent.agent_status", "agent.pane_id", "agent.terminal_id", "agent.tab_id", "agent.workspace_id", "agent.cwd", "agent.foreground_cwd"}, path) {
+					return fmt.Errorf("%s: desktop does not provide steps.%s", at, strings.Join(ref.Segments, "."))
+				}
+			case workflow.RunAction:
+				if a.ReadyWhen != "" && (path == "revision" || path == "read.revision") {
+					return fmt.Errorf("%s: desktop does not provide steps.%s", at, strings.Join(ref.Segments, "."))
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func desktopPlacement(at string, inputs []workflow.InputSpec, pane *workflow.PaneSpec, background bool) error {
+	if pane == nil || pane.Open == "tab" {
+		return nil
+	}
+	for _, ref := range workflow.TextTemplates(pane.Open) {
+		for _, in := range inputs {
+			if in.Name == ref.Segments[0] && !slices.Contains(in.Options, "beside") && !slices.Contains(in.Options, "below") {
+				return nil
+			}
+		}
+	}
+	if pane.Size != nil || pane.Name != "" {
+		return fmt.Errorf("%s: desktop splits do not support pane.size or pane.name", at)
+	}
+	if (pane.Focus == nil && background) || (pane.Focus != nil && !*pane.Focus) {
+		return fmt.Errorf("%s: desktop splits require focus: true", at)
 	}
 	return nil
 }

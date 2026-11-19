@@ -108,7 +108,7 @@ func executeRunIn(cmd *cobra.Command, req runRequest, app config.AppContext, des
 		if err := desktopSupport(loaded); err != nil {
 			return err
 		}
-		deps = engine.RunnerDeps{}
+		deps = desktopRunnerDeps(app.Ctx)
 	}
 	stdout := cmd.OutOrStdout()
 	stderr := cmd.ErrOrStderr()

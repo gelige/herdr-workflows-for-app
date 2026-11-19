@@ -351,10 +351,14 @@ func PathsHint(globalPath, repoPath string) string {
 	return fmt.Sprintf("looked in %s and %s", globalPath, repoPath)
 }
 
+func (cfg Config) PathsHint(repoRoot string) string {
+	return PathsHint(cfg.globalPath, RepoConfigPath(repoRoot))
+}
+
 // NoProfilesConfiguredMessage names the config layers used for this checkout.
 func (cfg Config) NoProfilesConfiguredMessage(repoRoot string) string {
 	return fmt.Sprintf("no profiles configured (%s); run `hwf init` or `hwf init --global`",
-		PathsHint(cfg.globalPath, RepoConfigPath(repoRoot)))
+		cfg.PathsHint(repoRoot))
 }
 
 // ResolveProfile gives the merged profile for name, if any.

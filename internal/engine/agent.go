@@ -353,8 +353,7 @@ func chooseProfile(frame *StepFrame, action *workflow.AgentAction) profileChoice
 		name = frame.Opts.Config.DefaultProfile
 	}
 	if name == "" {
-		global, _ := config.GlobalConfigPath()
-		hint := config.PathsHint(global, config.RepoConfigPath(frame.Opts.RepoRoot))
+		hint := frame.Opts.Config.PathsHint(frame.Opts.RepoRoot)
 		return profileChoice{
 			error: fmt.Sprintf(
 				"agent: no using: profile and no default_profile is configured (%s); run `hwf init` or `hwf init --global`",
@@ -548,9 +547,10 @@ func managedResult(
 	details map[string]any,
 	expect *workflow.ExpectSpec,
 ) StepOutcome {
-	settled, waitErr := awaitManagedTurn(frame, target, path, timeout, mode)
-	if !settled {
-		return StepOutcome{OK: false, Error: waitErr, Details: details}
+	if frame.Opts.Deps.SendTurn == nil {
+		if settled, waitErr := awaitManagedTurn(frame, target, path, timeout, mode); !settled {
+			return StepOutcome{OK: false, Error: waitErr, Details: details}
+		}
 	}
 	response, err := ReadManagedResponse(path)
 	if err != nil {
@@ -633,6 +633,18 @@ func maybeSpillAgentPrompt(frame *StepFrame, text string) (string, error) {
 	if _, err := EnsureRunScratchDir(frame.Opts.RepoRoot, filepath.Dir(spill)); err != nil {
 		return "", err
 	}
+	if action, ok := asAction[workflow.AgentAction](frame.Step.Action); ok && action.Background {
+		f, err := os.CreateTemp(filepath.Dir(spill), filepath.Base(spill)+"-*")
+		if err != nil {
+			return "", err
+		}
+		_, writeErr := f.WriteString(text)
+		if err := errors.Join(writeErr, f.Close()); err != nil {
+			_ = os.Remove(f.Name())
+			return "", err
+		}
+		return SpilledPromptInstruction(f.Name()), nil
+	}
 	if err := os.WriteFile(spill, []byte(text), 0o600); err != nil {
 		return "", err
 	}
@@ -707,7 +719,7 @@ func paneFocus(pane *workflow.PaneSpec, background bool) bool {
 	return !background
 }
 
-func placeNewAgentPane(frame *StepFrame, action *workflow.AgentAction) (string, PlacedPane, error) {
+func placeNewAgentPane(frame *StepFrame, action *workflow.AgentAction, profile config.Profile) (string, PlacedPane, error) {
 	pane := action.Pane
 	if pane == nil {
 		pane = &workflow.PaneSpec{Open: "tab"}
@@ -728,7 +740,7 @@ func placeNewAgentPane(frame *StepFrame, action *workflow.AgentAction) (string, 
 	if fallback == "" {
 		fallback = "hwf-agent"
 	}
-	placed, err := PlaceEmptyPane(PlaceOpts{
+	opts := PlaceOpts{
 		Open:       open,
 		Anchor:     substituteOptional(pane.Anchor, frame.Values),
 		Workspace:  substituteOptional(pane.Workspace, frame.Values),
@@ -739,7 +751,13 @@ func placeNewAgentPane(frame *StepFrame, action *workflow.AgentAction) (string, 
 		Label:      ResolvePaneLabel(pane.Name, frame.Values, fallback),
 		Deps:       frame.Opts.Deps,
 		Invocation: frame.Opts.Ctx,
-	})
+	}
+	if opts.Deps.PlaceProgram != nil {
+		opts.Argv = append([]string{profile.Kind}, profile.Args...)
+		placed, err := opts.Deps.PlaceProgram(opts)
+		return placed.PaneID, placed, err
+	}
+	placed, err := PlaceEmptyPane(opts)
 	if err != nil {
 		return "", PlacedPane{}, err
 	}
@@ -826,7 +844,7 @@ func newAgentTurn(frame *StepFrame, action *workflow.AgentAction) StepOutcome {
 		}
 	}()
 
-	name, pane, err := placeNewAgentPane(frame, action)
+	name, pane, err := placeNewAgentPane(frame, action, chosen.profile)
 	if err != nil {
 		return withFailureDetails(DispatchFailure(fmt.Sprintf("agent (profile %s)", chosen.name), err), baseDetails())
 	}
@@ -834,8 +852,10 @@ func newAgentTurn(frame *StepFrame, action *workflow.AgentAction) StepOutcome {
 	placed = pane
 	hasPlacement = true
 
-	if err := bootNewAgent(frame.Opts.Deps, name, chosen.profile, placed); err != nil {
-		return withFailureDetails(DispatchFailure(fmt.Sprintf("agent (profile %s)", chosen.name), err), baseDetails())
+	if frame.Opts.Deps.PlaceProgram == nil {
+		if err := bootNewAgent(frame.Opts.Deps, name, chosen.profile, placed); err != nil {
+			return withFailureDetails(DispatchFailure(fmt.Sprintf("agent (profile %s)", chosen.name), err), baseDetails())
+		}
 	}
 
 	outcome := promptTurn(frame, action, name, fmt.Sprintf("agent (profile %s)", chosen.name), managedWaitNewAgent, baseDetails())
@@ -886,8 +906,18 @@ func promptTurn(frame *StepFrame, action *workflow.AgentAction, target, label st
 		return withFailureDetails(DispatchFailure(label, err), details)
 	}
 	prompt := workflow.SubstituteText(action.Prompt, frame.Values)
+	send := func(text, path string) error {
+		if sendTurn := frame.Opts.Deps.SendTurn; sendTurn != nil {
+			body, err := maybeSpillAgentPrompt(frame, text)
+			if err != nil {
+				return err
+			}
+			return sendTurn(target, body, action.Background, agentTimeout(action))
+		}
+		return submitPrompt(frame, target, text, path, path != "")
+	}
 	if action.Background {
-		if err := submitPrompt(frame, target, prompt, "", false); err != nil {
+		if err := send(prompt, ""); err != nil {
 			return fail(err)
 		}
 		return StepOutcome{OK: true, Launched: true}
@@ -896,7 +926,7 @@ func promptTurn(frame *StepFrame, action *workflow.AgentAction, target, label st
 	if err != nil {
 		return fail(err)
 	}
-	if err := submitPrompt(frame, target, AppendResponseInstruction(prompt, path, action.Expect), path, true); err != nil {
+	if err := send(AppendResponseInstruction(prompt, path, action.Expect), path); err != nil {
 		return fail(err)
 	}
 	return managedResult(frame, target, path, agentTimeout(action), mode, details, action.Expect)
