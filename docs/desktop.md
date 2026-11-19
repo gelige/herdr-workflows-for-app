@@ -61,28 +61,33 @@ The Go loader checks `params` and result paths against the same schema on both h
 | `tab.rename` | `tab_id`, `label` | `type: tab_info`, `tab` | Calls `tab.rename` with `id` and `name`, then reads the tab. |
 | `tab.close` | `tab_id` | `type: ok` | Calls `tab.close` with `id` and `confirmed: true`. |
 | `pane.close` | `pane_id` | `type: ok` | Calls `pane.close` with `pane`. The ID must identify a local terminal pane. |
-| `notification.show` | `title`, optional `body`, `position`, `sound`. No selector. | `type: notification_show`, `shown`, `reason` | Preflight rejects it. A mod can post a toast, but the detached runner has no command to post one and report its disposition. |
-| `agent.start` | `pane_id`, `kind`, `name`, optional `args`, `timeout_ms` | `type: agent_started`, `agent`, `argv` | Preflight rejects it. Starting a new terminal does not start a named agent in the given pane. |
-| `worktree.create` | `cwd` or `workspace_id`, optional `base`, `branch`, `path`, `label`, `focus`, `trust_repository` | `type: worktree_created`, `worktree`, `workspace`, `tab`, `root_pane` | Preflight rejects it. Desktop has no worktree-backed workspace operation. |
-| `worktree.open` | `cwd` or `workspace_id`, `branch` or `path`, optional `label`, `focus`, `trust_repository` | `type: worktree_opened`, same fields as create, plus `already_open` | Preflight rejects it. Opening a folder does not identify and reuse an existing worktree workspace. |
+| `pane.focus` | `pane_id` | `type: ok` | Calls `pane.focus` for the local terminal pane. |
+| `notification.show` | `title`, optional `body` | `type: notification_show` | Sends a system notification with `notify-send` on Linux or `osascript` on macOS. The system controls placement and sound. |
+| `agent.start` | `pane_id`, `kind`, `name`, optional `args`, `timeout_ms` | `type: agent_started`, `argv`, target IDs | Submits `kind` as an executable with its arguments through `hc send` to the specified local terminal. The original `sh`, `bash`, `dash`, or `zsh` process must be in the foreground. |
+| `worktree.create` | Absolute `cwd`, `branch`, optional `base`, absolute `path`, `label`, `focus` | `type: worktree_created`, checkout path, branch, and desktop IDs | Runs `git worktree add`. A new branch starts at `base` (default `HEAD`). An existing branch keeps its tip. Opens a local space for the checkout. |
+| `worktree.open` | Absolute `cwd`, `branch`, optional `label`, `focus` | `type: worktree_opened`, same fields as create, plus `already_open` | Finds the branch's checkout in Git. Reuses the local space with that canonical folder or creates one. |
 
-The four supported calls require an exact ID in a local desktop space. An empty, unknown, or remote ID fails the step. The runner does not use the focused tab or pane as a substitute. An app command error fails the step.
+Calls that target a tab or pane require an exact local ID. An empty, unknown, or remote ID fails the step. The runner does not use the focused tab or pane as a substitute.
+
+**Unconfirmed delivery:** `notification.show` and `agent.start` succeed when the sending command succeeds. A dispatch error still fails the step. Desktop does not confirm that the user saw the notification or that the agent executable started. It does not register the requested agent `name` or wait for readiness with `timeout_ms`. Preflight rejects references to `shown`, `reason`, and unconfirmed agent fields. Agent templates can read `argv` and `agent.pane_id`, `agent.terminal_id`, `agent.tab_id`, or `agent.workspace_id`. Use a managed `agent:` step when you need a response.
+
+Worktree templates can read `worktree.path`, `worktree.branch`, `workspace.workspace_id`, `tab.tab_id`, and `root_pane.pane_id`. On open, `already_open` reports whether Desktop reused a space. Reuse requires one matching local space and one terminal in its active tab. If creation succeeds in Git but opening the window fails, use `worktree.open` for the branch. The checkout stays on disk. The default parent directory is `worktrees.directory` in desktop settings or `~/.herdr/worktrees`. The adapter does not support `workspace_id` as the source, opening by path, or `trust_repository: true`.
 
 After focus or rename, templates can read `tab.tab_id`, `tab.workspace_id`, `tab.label`, and `tab.focused`. Desktop preflight rejects the whole result, the whole `tab` object, and the TUI-only fields `tab.number`, `tab.pane_count`, and `tab.agent_status`.
 
 ## Shipped examples
 
-A Linux check copied all eight YAML files into a disposable checkout and called `desktop launch` for each, including the hidden child. Each row gives the first preflight error. These are **release blockers** for the desktop examples. The separate README diff review passed its empty and nonempty diff checks.
+A Linux check called `desktop launch` for all eight YAML files in a disposable checkout. Four runs succeeded in history. Four stopped at split preflight before any step ran. The test used a local Git remote, a system notification service, and `/usr/bin/true` as the agent executable for the two worktree runs.
 
-| Example | First preflight error |
+| Example | Result |
 | --- | --- |
 | `adversarial-revise` | `adversarial-revise: step 1 (proposal): desktop splits do not support pane.size or pane.name` |
-| `branch-check` | `branch-check: step 2: desktop does not support herdr: notification.show` |
+| `branch-check` | Succeeded in `status` mode on a clean tree. |
 | `handoff` | `handoff: step 2: desktop splits require focus: true` |
-| `prompt-enhance` | `prompt-enhance: step 1: desktop does not support herdr: notification.show` |
-| `remote-branch-log` | `remote-branch-log: step 2: desktop does not support herdr: notification.show` |
+| `prompt-enhance` | `prompt-enhance: step 2 (refined): desktop splits require focus: true` |
+| `remote-branch-log` | Succeeded with `origin/main`. The runner submitted the commit log as a notification. |
 | `review-gate` | `review-gate: step 2 (review): desktop splits do not support pane.size or pane.name` |
-| `worktree` | `worktree: step 4 (created): desktop does not support herdr: worktree.create` |
-| `worktree-layout` | `worktree-layout: step 5: desktop does not support herdr: agent.start` |
+| `worktree` | Succeeded in `create` mode with Git 2.56.0, including the child layout. With Git 2.34.1 the `ref` input fails because `git for-each-ref` lacks `--exclude`. |
+| `worktree-layout` | Succeeded for an existing terminal pane. The agent step submitted its command without waiting for readiness. |
 
-`worktree` and `worktree-layout` also invoke the TUI `herdr` CLI from shell commands. Raw method mappings do not change those commands.
+`worktree` and `worktree-layout` still invoke the TUI `herdr` CLI from shell commands. Without a TUI server, both the open and delete forms stopped at `inputs.worktree`: `herdr worktree list` returned `server_not_running`. A separate workflow called raw `worktree.open` for the created branch. It returned `already_open: true` and the same space, tab, and pane IDs.

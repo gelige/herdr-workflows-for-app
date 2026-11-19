@@ -32,8 +32,8 @@ steps:
 	writeWorkflow(t, root, "unsupported", `version: v1alpha1
 steps:
   - run: [touch, sentinel]
-  - herdr: notification.show
-    params: {title: hello}
+  - herdr: tab.get
+    params: {tab_id: missing}
 `)
 	call := func(args ...string) cliResult { return runCLI(args, other, env, "") }
 	listed := call("desktop", "list", "--context", context)
@@ -201,12 +201,12 @@ steps:
     run: [printf, '%s', '{{inputs.message}}']
 returns: '{{steps.echo.stdout}}'
 on_failure:
-  herdr: notification.show
-  params: {title: failed}
+  herdr: tab.get
+  params: {tab_id: missing}
 `)
 	got := call("launch", "--input", "mode=skip")
 	expectMachineError(t, got, "unsupported_workflow")
-	if !strings.Contains(got.stdout, "child: on_failure: desktop does not support herdr: notification.show") {
+	if !strings.Contains(got.stdout, "child: on_failure: desktop does not support herdr: tab.get") {
 		t.Fatal(got)
 	}
 	if _, err := os.Stat(filepath.Join(root, "started")); !os.IsNotExist(err) {

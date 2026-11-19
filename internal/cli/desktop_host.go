@@ -69,6 +69,7 @@ type desktopPane struct {
 
 type windowSpace struct {
 	ID      string
+	Folder  string
 	Active  bool
 	Machine json.RawMessage
 	Tabs    []struct {

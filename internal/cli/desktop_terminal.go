@@ -13,10 +13,12 @@ import (
 )
 
 type coreTerminal struct {
+	PID                 int
 	Address, Cwd, State string
 	Labels              map[string]string
 	Status              struct{ State, App string }
 	Foreground          struct {
+		PID  int
 		Cwd  string
 		Argv []string
 	}

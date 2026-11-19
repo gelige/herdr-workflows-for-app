@@ -175,6 +175,11 @@ func desktopTree(wf *workflow.Definition, seen map[*workflow.Definition]bool) er
 			if _, ok := desktopRawMethods[a.Method]; !ok {
 				return fmt.Errorf("%s: desktop does not support herdr: %s", at, a.Method)
 			}
+			if strings.HasPrefix(a.Method, "worktree.") {
+				if err := desktopWorktreeParams(a.Method, a.Params); err != nil {
+					return fmt.Errorf("%s: %w", at, err)
+				}
+			}
 		default:
 			return fmt.Errorf("%s: desktop does not support %s", at, workflow.ActionKind(step.Action))
 		}
@@ -215,7 +220,7 @@ func desktopRefs(at string, wf *workflow.Definition, refs []workflow.TemplatePat
 			}
 			switch a := step.Action.(type) {
 			case workflow.HerdrAction:
-				if (a.Method == "tab.rename" || a.Method == "tab.focus") && !slices.Contains([]string{"tab.tab_id", "tab.workspace_id", "tab.label", "tab.focused"}, path) {
+				if !desktopRawField(a.Method, path) {
 					return fmt.Errorf("%s: desktop does not provide steps.%s", at, strings.Join(ref.Segments, "."))
 				}
 			case workflow.AgentAction:
