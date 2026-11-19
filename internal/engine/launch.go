@@ -65,6 +65,7 @@ type DetachedRunHandle struct {
 
 // LaunchRunRequest launches a detached `hwf run` with a stdin launch payload.
 type LaunchRunRequest struct {
+	DesktopContext string
 	Name           string
 	RepoRoot       string
 	Executable     string
@@ -438,6 +439,9 @@ func resolveSpawn(spawn func(argv []string, opts SpawnOpts) (*Spawned, error)) f
 func LaunchDetachedRun(req LaunchRunRequest) DetachedRunHandle {
 	spawn := resolveSpawn(req.Spawn)
 	argv := selfArgv(req.Executable, "run", req.Name, "--launch-payload")
+	if req.DesktopContext != "" {
+		argv = selfArgv(req.Executable, "desktop", "execute", req.Name, "--context", req.DesktopContext)
+	}
 	payload := buildLaunchPayload(req)
 	payloadBytes, marshalErr := json.Marshal(payload)
 	env := mergeEnv(environMap(), req.Env, buildInvocationEnv(req.Ctx, req.RepoRoot))

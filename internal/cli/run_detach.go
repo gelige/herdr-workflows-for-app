@@ -25,13 +25,18 @@ func runDetachedJSON(cmd *cobra.Command, name string, rawInputs []string) error 
 	if err != nil {
 		return machineErr("launch_rejected", err.Error())
 	}
+	return launchClaimed(cmd, name, inputs, app, "")
+}
+
+func launchClaimed(cmd *cobra.Command, name string, inputs map[string]string, app config.AppContext, desktopContext string) error {
 	execPath, err := os.Executable()
 	if err != nil {
 		return machineErr("launch_rejected", err.Error())
 	}
 	runID := history.AllocateRunID()
-	acks := make(chan string, 8)
+	acks := make(chan string)
 	handle := engine.LaunchDetachedRun(engine.LaunchRunRequest{
+		DesktopContext: desktopContext,
 		Name:           name,
 		RepoRoot:       app.RepoRoot,
 		Executable:     execPath,

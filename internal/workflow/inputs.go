@@ -797,6 +797,33 @@ func ListWorkflows(repoRoot string, supplied ...config.Config) ([]ListEntry, err
 	if err != nil {
 		return nil, err
 	}
+	result, err := DiscoverWorkflowFiles(repoRoot)
+	if err != nil {
+		return nil, err
+	}
+	for i := range result {
+		entry := result[i]
+		workflow, loadErr := LoadWorkflowEntry(entry, repoRoot, cfg)
+		if loadErr != nil {
+			entry.Error = loadErr.Error()
+			result[i] = entry
+			continue
+		}
+		entry.Hidden, entry.Title, entry.Description = workflow.Hidden, workflow.Title, workflow.Description
+		entry.Inputs, entry.RepoOwned = workflow.Inputs, workflow.RepoOwned
+		flags := AnalyzeResolvedSensitivity(Document{
+			Steps: workflow.Steps, Returns: workflow.Returns, OnFailure: workflow.OnFailure,
+		}, workflow.Name, repoRoot)
+		dynamic := slices.ContainsFunc(workflow.Inputs, func(input InputSpec) bool { return input.DynamicOptions != nil })
+		entry.HasCommands, entry.NeedsTranscript = flags.HasCommands || dynamic, flags.HasTranscript || workflow.NeedsTranscript
+		entry.SensitiveMethods, entry.UnresolvedChildren = flags.SensitiveMethods, flags.UnresolvedChildren
+		result[i] = entry
+	}
+	return result, nil
+}
+
+// DiscoverWorkflowFiles lists workflow files by name, with repository files taking precedence.
+func DiscoverWorkflowFiles(repoRoot string) ([]ListEntry, error) {
 	home, err := config.HomeDir()
 	if err != nil {
 		return nil, err
@@ -819,22 +846,7 @@ func ListWorkflows(repoRoot string, supplied ...config.Config) ([]ListEntry, err
 	slices.Sort(names)
 	result := make([]ListEntry, 0, len(names))
 	for _, name := range names {
-		entry := entriesByName[name]
-		workflow, loadErr := LoadWorkflowEntry(entry, repoRoot, cfg)
-		if loadErr != nil {
-			entry.Error = loadErr.Error()
-			result = append(result, entry)
-			continue
-		}
-		entry.Hidden, entry.Title, entry.Description = workflow.Hidden, workflow.Title, workflow.Description
-		entry.Inputs, entry.RepoOwned = workflow.Inputs, workflow.RepoOwned
-		flags := AnalyzeResolvedSensitivity(Document{
-			Steps: workflow.Steps, Returns: workflow.Returns, OnFailure: workflow.OnFailure,
-		}, workflow.Name, repoRoot)
-		dynamic := slices.ContainsFunc(workflow.Inputs, func(input InputSpec) bool { return input.DynamicOptions != nil })
-		entry.HasCommands, entry.NeedsTranscript = flags.HasCommands || dynamic, flags.HasTranscript || workflow.NeedsTranscript
-		entry.SensitiveMethods, entry.UnresolvedChildren = flags.SensitiveMethods, flags.UnresolvedChildren
-		result = append(result, entry)
+		result = append(result, entriesByName[name])
 	}
 	return result, nil
 }

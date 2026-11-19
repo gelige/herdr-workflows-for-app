@@ -302,11 +302,15 @@ func mergeLayer(into *Config, layer Config) {
 // LoadConfig merges global, then committed repo, then local. A layer of higher
 // precedence replaces full entries by name.
 func LoadConfig(repoRoot string) (Config, error) {
-	merged := emptyConfig()
 	globalPath, err := GlobalConfigPath()
 	if err != nil {
 		return Config{}, err
 	}
+	return loadConfigLayers(repoRoot, globalPath)
+}
+
+func loadConfigLayers(repoRoot, globalPath string) (Config, error) {
+	merged := emptyConfig()
 	repoPath := RepoConfigPath(repoRoot)
 	localPath := RepoLocalConfigPath(repoRoot)
 	defaultProfileFile := ""
