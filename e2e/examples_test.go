@@ -250,6 +250,9 @@ func TestWorktreeOpenTargetsExistingBranchThroughSameLayout(t *testing.T) {
 	if findCall(calls, "worktree.create") != nil {
 		t.Fatal("unexpected worktree.create")
 	}
+	if len(filterCalls(calls, "agent.start")) != 1 {
+		t.Fatal("expected one agent in the new space")
+	}
 	if got := titles(calls); len(got) != 0 {
 		t.Fatalf("titles = %v", got)
 	}
@@ -353,17 +356,17 @@ func TestRemoteBranchLogResolvesBranchChoiceFromChosenRemote(t *testing.T) {
 	}
 }
 
-func TestWorktreeOpenSkipsAgentStartWhenReopenedPaneAlreadyHasOne(t *testing.T) {
+func TestWorktreeOpenPreservesExistingSpace(t *testing.T) {
 	h := newExampleHarness(t)
-	calls := runOK(t, h, "worktree", map[string]string{"mode": "open", "worktree": "feature-seed"}, map[string]string{"HWF_E2E_AGENT_ON_OPEN": "1"})
+	calls := runOK(t, h, "worktree", map[string]string{"mode": "open", "worktree": "feature-seed"}, map[string]string{"HWF_E2E_ALREADY_OPEN": "1"})
 	if findCall(calls, "worktree.open") == nil {
 		t.Fatal("missing worktree.open")
 	}
 	if len(filterCalls(calls, "agent.start")) != 0 {
 		t.Fatal("unexpected agent.start")
 	}
-	if findCall(calls, "tab.focus") == nil {
-		t.Fatal("missing tab.focus")
+	if findCall(calls, "tab.focus") != nil || findCall(calls, "tab.rename") != nil {
+		t.Fatal("unexpected layout change to an existing space")
 	}
 	if got := titles(calls); len(got) != 0 {
 		t.Fatalf("titles = %v", got)

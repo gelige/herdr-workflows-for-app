@@ -40,11 +40,22 @@ inputs:
     when: '{{inputs.mode}} != "create"'
     options:
       run:
-        [
-          sh,
-          -c,
-          "set -eu; list=$(herdr worktree list --cwd . --json); printf %s \"$list\" | jq -r '.result.worktrees[]? | select(.is_linked_worktree) | .branch'",
-        ]
+        - python3
+        - -c
+        - |
+          import os
+          import subprocess
+
+          data = subprocess.check_output(["git", "worktree", "list", "--porcelain", "-z"])
+          # Git lists the main checkout first.
+          for record in data.split(b"\0\0")[1:]:
+              fields = record.split(b"\0")
+              if any(f == b"prunable" or f.startswith(b"prunable ") for f in fields):
+                  continue
+              for field in fields:
+                  if field.startswith(b"branch refs/heads/"):
+                      print(os.fsdecode(field[len(b"branch refs/heads/"):]))
+                      break
   scope:
     type: choice
     description: delete the checkout only, or its branch as well
@@ -57,19 +68,15 @@ steps:
   # cmd /c on Windows, sh -c elsewhere - this text is valid in both
   - when: '{{context.platform}} == "windows"'
     run: |
-      echo This workflow needs a POSIX shell with git, jq and herdr on PATH - run herdr from WSL or Git Bash. 1>&2
+      echo This workflow needs a POSIX shell with git on PATH - run it from WSL or Git Bash. 1>&2
       exit 1
 
   - run: |
       set -eu
-      missing=
-      for c in git jq herdr; do
-        command -v "$c" >/dev/null 2>&1 || missing="$missing $c"
-      done
-      if [ -n "$missing" ]; then
-        echo "missing required tools:$missing" >&2
+      command -v git >/dev/null 2>&1 || {
+        echo "missing required tool: git" >&2
         exit 1
-      fi
+      }
       git rev-parse --git-dir >/dev/null 2>&1 || {
         echo "not a git repository - run this workflow from a checkout" >&2
         exit 1
@@ -111,6 +118,7 @@ steps:
     when:
       - '{{inputs.mode}} != "create"'
       - '{{inputs.mode}} == "open"'
+      - '{{steps.opened.already_open}} == "false"'
     inputs:
       tab_id: "{{steps.opened.tab.tab_id}}"
       root_pane_id: "{{steps.opened.root_pane.pane_id}}"
@@ -124,7 +132,16 @@ steps:
       SCOPE: "{{inputs.scope}}"
     run: |
       set -eu
-      list=$(herdr worktree list --cwd . --json)
+      for tool in herdr jq; do
+        command -v "$tool" >/dev/null 2>&1 || {
+          echo "delete requires $tool on PATH" >&2
+          exit 1
+        }
+      done
+      list=$(herdr worktree list --cwd . --json) || {
+        echo "delete requires a running herdr TUI server" >&2
+        exit 1
+      }
       root=$(printf %s "$list" | jq -r '.result.source.repo_root')
       entry=$(printf %s "$list" | jq -c --arg b "$WT" \
         'first(.result.worktrees[] | select(.is_linked_worktree and .branch == $b))')

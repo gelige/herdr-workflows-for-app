@@ -247,19 +247,19 @@ func (h *exampleHarness) respond(method string, params map[string]any) (map[stri
 	case "worktree.create", "worktree.open":
 		tabID := h.newTabID()
 		paneID := h.newPaneID()
-		if method == "worktree.open" {
-			_ = os.WriteFile(filepath.Join(h.root, "agent-state", "opened-pane"), []byte(paneID), 0o644)
-		}
-		resultType := "worktree_created"
-		if method == "worktree.open" {
-			resultType = "worktree_opened"
-		}
-		return map[string]any{
-			"type":      resultType,
+		result := map[string]any{
+			"type":      "worktree_created",
 			"workspace": map[string]any{"workspace_id": "w1", "label": fmt.Sprint(params["label"])},
 			"tab":       map[string]any{"tab_id": tabID, "workspace_id": "w1"},
 			"root_pane": paneInfo(paneID, tabID),
-		}, nil
+		}
+		if method == "worktree.open" {
+			result["type"] = "worktree_opened"
+			h.mu.Lock()
+			result["already_open"] = h.runEnv["HWF_E2E_ALREADY_OPEN"] == "1"
+			h.mu.Unlock()
+		}
+		return result, nil
 	case "tab.rename", "tab.focus":
 		return map[string]any{"type": "ok"}, nil
 	case "agent.start":
@@ -591,6 +591,8 @@ case "$1 $2" in
       *) printf 'main\nfeature-seed\n' ;;
     esac ;;
   "log --oneline") printf 'abc1234 seed commit on %s\n' "$last" ;;
+  "worktree list")
+    printf 'worktree /repo\0branch refs/heads/main\0\0worktree /linked\0branch refs/heads/feature-seed\0\0' ;;
   "worktree remove") exit 0 ;;
   "branch -d") exit "${HWF_E2E_BRANCH_UNMERGED:-0}" ;;
   *) exit 2 ;;
@@ -613,16 +615,6 @@ if [ "$1 $2" = "agent get" ]; then
 fi
 case "$1 $2" in
   "notification show"|"pane report-metadata") exit 0 ;;
-  "agent list")
-    pane=
-    [ "${HWF_E2E_AGENT_ON_OPEN:-0}" = 1 ] && pane=$(cat "$HWF_E2E_AGENT_STATE/opened-pane" 2>/dev/null || true)
-    if [ -n "$pane" ]; then
-      printf '{"result":{"agents":[{"name":"claude-%s","pane_id":"%s","agent":"claude","focused":true}]}}\n' \
-        "$pane" "$pane"
-    else
-      printf '{"result":{"agents":[]}}\n'
-    fi
-    exit 0 ;;
   "worktree list")
     printf '{"result":{"source":{"repo_root":"%s"},"worktrees":[{"is_linked_worktree":true,"branch":"feature-seed","path":"%s-wt","open_workspace_id":"%s"}]}}\n' \
       "$HERDR_WORKFLOWS_REPO_ROOT" "$HERDR_WORKFLOWS_REPO_ROOT" "${HWF_E2E_WORKTREE_WS:-w2}"

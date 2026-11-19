@@ -99,7 +99,7 @@ A Linux check called `desktop launch` for all eight unchanged example files in a
 | `prompt-enhance` | The managed turn completed in a split with `focus: false`. The Linux clipboard step succeeded. |
 | `remote-branch-log` | Succeeded with `origin/main`. The runner submitted the commit log as a notification. |
 | `review-gate` | A nonempty diff reached the reviewer in a sized split. The `APPROVE` verdict reached the notification step. |
-| `worktree` | Succeeded in `create` mode with Git 2.56.0, including the child layout. With Git 2.34.1 the `ref` input fails because `git for-each-ref` lacks `--exclude`. |
+| `worktree` | Create and open succeeded with Git 2.56.0 and no `herdr` CLI on `PATH`. Opening an existing space kept its space, tab, and pane IDs and skipped the child layout. Opening the checkout after closing its space ran the child layout once. |
 | `worktree-layout` | Succeeded for an existing terminal pane. The agent step submitted its command without waiting for readiness. |
 
-`worktree` and `worktree-layout` still invoke the TUI `herdr` CLI from shell commands. Without a TUI server, both the open and delete forms stopped at `inputs.worktree`: `herdr worktree list` returned `server_not_running`. A separate workflow called raw `worktree.open` for the created branch. It returned `already_open: true` and the same space, tab, and pane IDs.
+The `open` and `delete` forms use Python 3 and `git worktree list --porcelain -z` to list linked checkouts with a local branch. The `create` form uses `git for-each-ref --exclude`. Git 2.34.1 lacks both options. For a new space, `worktree-layout` starts `HERDR_WORKTREE_AGENT` or `claude`. Reopening a space does not restart an agent, even if it has exited. Only the delete step requires `jq`, the `herdr` CLI, and a running TUI server.
