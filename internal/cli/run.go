@@ -89,8 +89,12 @@ func executeRunIn(cmd *cobra.Command, req runRequest, app config.AppContext, des
 	var resume *engine.Resume
 	var retryContext map[string]any
 	var retryOf string
+	deps := liveRunnerDeps()
+	if desktop {
+		deps = desktopRunnerDeps(app.Ctx)
+	}
 	if req.retry != nil {
-		prepared, err := prepareRetry(app, req)
+		prepared, err := prepareRetry(app, req, deps)
 		if err != nil {
 			return err
 		}
@@ -103,12 +107,10 @@ func executeRunIn(cmd *cobra.Command, req runRequest, app config.AppContext, des
 		}
 	}
 
-	deps := liveRunnerDeps()
 	if desktop {
 		if err := desktopSupport(loaded); err != nil {
 			return err
 		}
-		deps = desktopRunnerDeps(app.Ctx)
 	}
 	stdout := cmd.OutOrStdout()
 	stderr := cmd.ErrOrStderr()

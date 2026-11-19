@@ -21,6 +21,7 @@ type desktopHost struct {
 func desktopRunnerDeps(ctx config.InvocationContext) engine.RunnerDeps {
 	h := desktopHost{ctx}
 	return engine.RunnerDeps{
+		HerdrCall:    h.rawCall,
 		PlaceProgram: h.place, WaitReady: h.waitReady, SendTurn: h.sendTurn, AgentInfo: h.agentInfo,
 		AgentStatus: func(target string) (string, error) {
 			info, err := h.agentInfo(target)
@@ -68,9 +69,11 @@ type desktopPane struct {
 
 type windowSpace struct {
 	ID      string
+	Active  bool
 	Machine json.RawMessage
 	Tabs    []struct {
-		ID        string
+		ID, Name  string
+		Active    bool
 		Terminals []struct{ Pane, Terminal, Name string }
 	}
 }
@@ -117,50 +120,50 @@ func (h desktopHost) place(o engine.PlaceOpts) (engine.PlacedPane, error) {
 		argv = append(argv, key+"="+val)
 	}
 	argv = append(argv, o.Argv...)
-	var created struct{ Pane, Terminal string }
+	var created createdTerminal
 	if o.Open == "tab" {
-		space := o.Workspace
-		if space == "" {
-			space = h.ctx.WorkspaceID
-		}
-		spaces, err := h.spaces()
-		if err != nil {
-			return zero, err
-		}
-		local := false
-		for _, s := range spaces {
-			local = local || (s.ID == space && string(s.Machine) == "null")
-		}
-		if !local {
-			return zero, fmt.Errorf("tab requires a local desktop space: %s", space)
-		}
-		err = h.do("tab.new", map[string]any{"space": space, "folder": cwd, "argv": argv, "focus": o.Focus, "name": o.Label}, &created)
-		if err != nil {
-			return zero, err
-		}
+		err = h.openTab(o, cwd, argv, &created)
 	} else {
-		anchor := o.Anchor
-		if anchor == "" {
-			anchor = h.ctx.PaneID
-		}
-		base, err := h.locate(anchor)
-		if err != nil {
-			return zero, err
-		}
-		direction := "right"
-		if o.Open == "below" {
-			direction = "down"
-		}
-		if err := h.do("pane.split", map[string]any{"pane": base.PaneID, "direction": direction, "argv": argv}, &created); err != nil {
-			return zero, err
-		}
-		if created.Pane == "" {
-			return zero, fmt.Errorf("pane.split returned no pane")
-		}
-		if err := h.do("pane.focus", map[string]any{"pane": created.Pane}, nil); err != nil {
-			return zero, err
-		}
+		err = h.openSplit(o, argv, &created)
+	}
+	if err != nil {
+		return zero, err
 	}
 	placed, err := h.locate(created.Terminal)
 	return placed.PlacedPane, err
+}
+
+type createdTerminal struct{ Pane, Terminal string }
+
+func (h desktopHost) openTab(o engine.PlaceOpts, cwd string, argv []string, result *createdTerminal) error {
+	space := o.Workspace
+	if space == "" {
+		space = h.ctx.WorkspaceID
+	}
+	if _, err := h.localRawTarget("workspace_id", space); err != nil {
+		return err
+	}
+	return h.do("tab.new", map[string]any{"space": space, "folder": cwd, "argv": argv, "focus": o.Focus, "name": o.Label}, result)
+}
+
+func (h desktopHost) openSplit(o engine.PlaceOpts, argv []string, result *createdTerminal) error {
+	anchor := o.Anchor
+	if anchor == "" {
+		anchor = h.ctx.PaneID
+	}
+	base, err := h.locate(anchor)
+	if err != nil {
+		return err
+	}
+	direction := "right"
+	if o.Open == "below" {
+		direction = "down"
+	}
+	if err := h.do("pane.split", map[string]any{"pane": base.PaneID, "direction": direction, "argv": argv}, result); err != nil {
+		return err
+	}
+	if result.Pane == "" {
+		return fmt.Errorf("pane.split returned no pane")
+	}
+	return h.do("pane.focus", map[string]any{"pane": result.Pane}, nil)
 }

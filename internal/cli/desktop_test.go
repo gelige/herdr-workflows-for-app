@@ -76,6 +76,46 @@ steps:
 	}
 }
 
+func TestDesktopRetryFrozenRun(t *testing.T) {
+	e := newRetryEnv(t, flakyWorkflow)
+	e.env[childEnv] = "1"
+	ctx := fmt.Sprintf(`{"machine":null,"space":"s","tab":"t","pane":"p","terminal":"term","cwd":%q,"appHome":%q}`, e.root, e.root)
+	call := func(command string, args ...string) string {
+		result := e.run(append([]string{"desktop", command, "--context", ctx}, args...), "")
+		return decodeMachine(t, result).Run["id"].(string)
+	}
+	wait := func(id, status string) map[string]any {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			r := decodeMachine(t, e.run([]string{"runs", "get", id, "--json"}, "")).Run
+			if r["status"] == status {
+				return r
+			}
+			if r["status"] != "running" || time.Now().After(deadline) {
+				t.Fatal(r)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	id := call("launch", "flaky", "--input", "who=ada")
+	wait(id, "failed")
+	if err := os.Remove(filepath.Join(e.root, ".hwf/workflows/flaky.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.root, "fixed"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := wait(call("retry", id, "--from-failed"), "succeeded")
+	if r["steps"].([]any)[0].(map[string]any)["reused"] != true || e.read(t, "count") != "x\n" || e.read(t, "out.txt") != "ada" {
+		t.Fatal(r)
+	}
+	wait(call("retry", id), "succeeded")
+	if e.read(t, "count") != "x\nx\n" {
+		t.Fatal("full retry did not repeat the first step")
+	}
+}
+
 func TestDesktopSequentialChild(t *testing.T) {
 	root := t.TempDir()
 	env := boardEnv(t, root)

@@ -26,10 +26,10 @@ func runDetachedJSON(cmd *cobra.Command, name string, rawInputs []string) error 
 	if err != nil {
 		return machineErr("launch_rejected", err.Error())
 	}
-	return launchClaimed(cmd, name, workflow.CollectedInputs{Values: inputs}, app, "")
+	return launchClaimed(cmd, name, workflow.CollectedInputs{Values: inputs}, app, "", retryRequest{})
 }
 
-func launchClaimed(cmd *cobra.Command, name string, inputs workflow.CollectedInputs, app config.AppContext, desktopContext string) error {
+func launchClaimed(cmd *cobra.Command, name string, inputs workflow.CollectedInputs, app config.AppContext, desktopContext string, retry retryRequest) error {
 	execPath, err := os.Executable()
 	if err != nil {
 		return machineErr("launch_rejected", err.Error())
@@ -45,6 +45,8 @@ func launchClaimed(cmd *cobra.Command, name string, inputs workflow.CollectedInp
 		Inputs:         inputs.Values,
 		Domains:        inputs.Domains,
 		RunID:          runID,
+		RetryOf:        retry.runID,
+		FromFailed:     retry.fromFailed,
 		RequireHistory: true,
 		OnHistoryAck:   func(line string) { acks <- line },
 	})

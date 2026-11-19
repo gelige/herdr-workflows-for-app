@@ -25,7 +25,9 @@ func newDesktopCmd() *cobra.Command {
 		c.Flags().String("domains", "{}", "resolved dynamic choices (JSON)")
 	}
 	child := &cobra.Command{Use: "execute <name>", Hidden: true, Args: machineArgs(1), RunE: runDesktop}
-	cmd.AddCommand(list, form, launch, child)
+	retry := &cobra.Command{Use: "retry <run-id>", Args: machineArgs(1), RunE: runDesktop}
+	retry.Flags().Bool("from-failed", false, "reuse successful steps before the failure")
+	cmd.AddCommand(list, form, launch, child, retry)
 	return cmd
 }
 
@@ -38,12 +40,27 @@ func runDesktop(cmd *cobra.Command, args []string) error {
 	switch cmd.Name() {
 	case "list":
 		return desktopList(cmd, app)
+	case "retry":
+		fromFailed, _ := cmd.Flags().GetBool("from-failed")
+		req := retryRequest{runID: args[0], fromFailed: fromFailed}
+		prepared, err := prepareRetry(app, runRequest{retry: &req}, desktopRunnerDeps(app.Ctx))
+		if err != nil {
+			return machineErr("launch_rejected", err.Error())
+		}
+		if err := desktopSupport(prepared.workflow); err != nil {
+			return machineErr("unsupported_workflow", err.Error())
+		}
+		return launchClaimed(cmd, prepared.workflow.Name, workflow.CollectedInputs{}, app, raw, req)
 	case "execute":
 		payload, err := loadLaunchPayload(cmd, args[0])
 		if err != nil {
 			return err
 		}
-		return executeRunIn(cmd, runRequest{name: args[0], inputs: payload.Inputs, domains: payload.Domains, runID: payload.RunID, detached: true, requireHistory: true}, app, true)
+		req := runRequest{name: args[0], inputs: payload.Inputs, domains: payload.Domains, runID: payload.RunID, detached: true, requireHistory: true}
+		if payload.RetryOf != "" {
+			req.retry = &retryRequest{runID: payload.RetryOf, fromFailed: payload.FromFailed}
+		}
+		return executeRunIn(cmd, req, app, true)
 	}
 	wf, err := workflow.LoadWorkflow(args[0], app.RepoRoot, app.Config)
 	if err != nil {
@@ -79,7 +96,7 @@ func runDesktop(cmd *cobra.Command, args []string) error {
 	if form {
 		return writeMachine(cmd.OutOrStdout(), desktopForm{machineSchemaVersion, true, collected.Domains, nil})
 	}
-	return launchClaimed(cmd, args[0], collected, app, raw)
+	return launchClaimed(cmd, args[0], collected, app, raw, retryRequest{})
 }
 
 type desktopForm struct {
@@ -155,7 +172,9 @@ func desktopTree(wf *workflow.Definition, seen map[*workflow.Definition]bool) er
 				return err
 			}
 		case workflow.HerdrAction:
-			return fmt.Errorf("%s: desktop does not support herdr: %s", at, a.Method)
+			if _, ok := desktopRawMethods[a.Method]; !ok {
+				return fmt.Errorf("%s: desktop does not support herdr: %s", at, a.Method)
+			}
 		default:
 			return fmt.Errorf("%s: desktop does not support %s", at, workflow.ActionKind(step.Action))
 		}
@@ -186,7 +205,7 @@ func desktopRefs(at string, wf *workflow.Definition, refs []workflow.TemplatePat
 				return fmt.Errorf("%s: desktop does not provide context.%s", at, ref.Segments[0])
 			}
 		}
-		if ref.Root != "steps" || len(ref.Segments) < 2 {
+		if ref.Root != "steps" || len(ref.Segments) == 0 {
 			continue
 		}
 		path := strings.Join(ref.Segments[1:], ".")
@@ -195,6 +214,10 @@ func desktopRefs(at string, wf *workflow.Definition, refs []workflow.TemplatePat
 				continue
 			}
 			switch a := step.Action.(type) {
+			case workflow.HerdrAction:
+				if (a.Method == "tab.rename" || a.Method == "tab.focus") && !slices.Contains([]string{"tab.tab_id", "tab.workspace_id", "tab.label", "tab.focused"}, path) {
+					return fmt.Errorf("%s: desktop does not provide steps.%s", at, strings.Join(ref.Segments, "."))
+				}
 			case workflow.AgentAction:
 				if strings.HasPrefix(path, "agent.") && !slices.Contains([]string{"agent.agent", "agent.agent_status", "agent.pane_id", "agent.terminal_id", "agent.tab_id", "agent.workspace_id", "agent.cwd", "agent.foreground_cwd"}, path) {
 					return fmt.Errorf("%s: desktop does not provide steps.%s", at, strings.Join(ref.Segments, "."))

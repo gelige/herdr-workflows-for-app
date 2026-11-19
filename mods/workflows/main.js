@@ -100,6 +100,13 @@ export default class Workflows extends View {
     this.page = "detail";
   }
 
+  retry(id, fromFailed, cx) {
+    this.task(cx, async () => {
+      const result = await this.desktop("retry", fromFailed ? [id, "--from-failed"] : [id]);
+      await this.detail(result.run.id);
+    });
+  }
+
   launch(cx) {
     this.task(cx, async () => {
       const result = await this.desktop("launch", this.formArgs(this.answers));
@@ -137,9 +144,17 @@ export default class Workflows extends View {
       } else if (this.page === "detail") {
         const r = this.run;
         rows.push(div().child(`${r.workflow} · ${r.status}`), div().child(r.id));
-        for (const s of r.steps) rows.push(div().child(`${s.ordinal}. ${s.label} · ${s.outcome}`));
+        if (r.current_step) rows.push(div().child(`Running: ${r.current_step.label}`));
+        for (const s of r.steps) {
+          rows.push(div().child(`${s.workflow} · ${s.ordinal}. ${s.label} · ${s.outcome}${s.reused ? " (reused)" : ""}`));
+          if (s.explanation) rows.push(div().child(s.explanation));
+        }
         if (r.failure_explanation) rows.push(div().child(r.failure_explanation));
         rows.push(button("refresh", "Refresh run", (_, cx) => this.task(cx, () => this.detail(r.id))));
+        if (r.status === "failed" || r.status === "interrupted") {
+          rows.push(button("resume", "Resume from failed step", (_, cx) => this.retry(r.id, true, cx)),
+            button("retry", "Retry all steps", (_, cx) => this.retry(r.id, false, cx)));
+        }
       }
     }
     return v_flex().id("workflow-picker").size_full().overflow_y_scroll().p(12).gap(6)

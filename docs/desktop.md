@@ -37,6 +37,8 @@ The picker captures the original terminal's folder and pane IDs before opening. 
 
 History uses the same store as `hwf runs list --json` and `hwf runs get <id> --json`. Its directory defaults to `~/.hwf/state`. Set `HERDR_PLUGIN_STATE_DIR` to select another store.
 
+Open **Recent runs** and select a run to see its steps and failure explanation. For a failed or interrupted run, **Retry all steps** starts a new run from the recorded workflow and inputs. **Resume from failed step** reuses earlier successful or skipped steps and their recorded results. The detail marks those steps `reused`. Both actions require the original checkout. Resume fails if a later step needs a reused pane that no longer exists, or if an earlier step launched background work.
+
 ## Place a command or run an agent
 
 With `herdr-app` 0.1.16 and `hc` 0.1.21 on `PATH`, the README review opens the agent beside the pane that opened the picker. Set `profiles.claude.kind` to the interactive executable in the desktop or repository config. The program must report its agent status to herdr-core.
@@ -48,3 +50,39 @@ With `herdr-app` 0.1.16 and `hc` 0.1.21 on `PATH`, the README review opens the a
 - **Transcript:** configured transcript commands run for the agent in the captured pane. The built-in Claude reader needs a native session ID. The adapter recognizes an explicit `claude --session-id UUID` or `claude --resume UUID` in the foreground command. For a session without an explicit ID, configure a transcript command.
 
 To repeat the live turn check, point `HERDR_APP_HOME` and `hc` at a disposable desktop window and its local core. Run `HWF_DESKTOP_LIVE=1 go test ./internal/cli -run '^TestDesktopLiveTurns$' -count=1`. The check creates and closes a test space. It uses a local reporting program in place of a model service.
+
+## Raw method compatibility
+
+The Go loader checks `params` and result paths against the same schema on both hosts. The desktop preflight then checks each method, even in conditional steps. The runner validates the substituted arguments before it calls the app. The table uses the command catalog from `herdr-app` 0.1.16 and `hc` 0.1.21.
+
+| YAML method | Arguments and target | YAML result | Desktop behavior |
+| --- | --- | --- | --- |
+| `tab.focus` | `tab_id` | `type: tab_info`, `tab` | Calls `tab.select` with `id`, then reads the tab. |
+| `tab.rename` | `tab_id`, `label` | `type: tab_info`, `tab` | Calls `tab.rename` with `id` and `name`, then reads the tab. |
+| `tab.close` | `tab_id` | `type: ok` | Calls `tab.close` with `id` and `confirmed: true`. |
+| `pane.close` | `pane_id` | `type: ok` | Calls `pane.close` with `pane`. The ID must identify a local terminal pane. |
+| `notification.show` | `title`, optional `body`, `position`, `sound`. No selector. | `type: notification_show`, `shown`, `reason` | Preflight rejects it. A mod can post a toast, but the detached runner has no command to post one and report its disposition. |
+| `agent.start` | `pane_id`, `kind`, `name`, optional `args`, `timeout_ms` | `type: agent_started`, `agent`, `argv` | Preflight rejects it. Starting a new terminal does not start a named agent in the given pane. |
+| `worktree.create` | `cwd` or `workspace_id`, optional `base`, `branch`, `path`, `label`, `focus`, `trust_repository` | `type: worktree_created`, `worktree`, `workspace`, `tab`, `root_pane` | Preflight rejects it. Desktop has no worktree-backed workspace operation. |
+| `worktree.open` | `cwd` or `workspace_id`, `branch` or `path`, optional `label`, `focus`, `trust_repository` | `type: worktree_opened`, same fields as create, plus `already_open` | Preflight rejects it. Opening a folder does not identify and reuse an existing worktree workspace. |
+
+The four supported calls require an exact ID in a local desktop space. An empty, unknown, or remote ID fails the step. The runner does not use the focused tab or pane as a substitute. An app command error fails the step.
+
+After focus or rename, templates can read `tab.tab_id`, `tab.workspace_id`, `tab.label`, and `tab.focused`. Desktop preflight rejects the whole result, the whole `tab` object, and the TUI-only fields `tab.number`, `tab.pane_count`, and `tab.agent_status`.
+
+## Shipped examples
+
+A Linux check copied all eight YAML files into a disposable checkout and called `desktop launch` for each, including the hidden child. Each row gives the first preflight error. These are **release blockers** for the desktop examples. The separate README diff review passed its empty and nonempty diff checks.
+
+| Example | First preflight error |
+| --- | --- |
+| `adversarial-revise` | `adversarial-revise: step 1 (proposal): desktop splits do not support pane.size or pane.name` |
+| `branch-check` | `branch-check: step 2: desktop does not support herdr: notification.show` |
+| `handoff` | `handoff: step 2: desktop splits require focus: true` |
+| `prompt-enhance` | `prompt-enhance: step 1: desktop does not support herdr: notification.show` |
+| `remote-branch-log` | `remote-branch-log: step 2: desktop does not support herdr: notification.show` |
+| `review-gate` | `review-gate: step 2 (review): desktop splits do not support pane.size or pane.name` |
+| `worktree` | `worktree: step 4 (created): desktop does not support herdr: worktree.create` |
+| `worktree-layout` | `worktree-layout: step 5: desktop does not support herdr: agent.start` |
+
+`worktree` and `worktree-layout` also invoke the TUI `herdr` CLI from shell commands. Raw method mappings do not change those commands.

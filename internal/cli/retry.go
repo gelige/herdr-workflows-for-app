@@ -38,7 +38,7 @@ func runRetry(cmd *cobra.Command, args []string) error {
 	return executeRun(cmd, runRequest{retry: &retryRequest{runID: args[0], fromFailed: fromFailed}})
 }
 
-func prepareRetry(app config.AppContext, req runRequest) (preparedRetry, error) {
+func prepareRetry(app config.AppContext, req runRequest, deps engine.RunnerDeps) (preparedRetry, error) {
 	rec, err := history.LoadRetryRecord(req.retry.runID, time.Now())
 	if err != nil {
 		return preparedRetry{}, err
@@ -66,7 +66,7 @@ func prepareRetry(app config.AppContext, req runRequest) (preparedRetry, error) 
 	if req.retry.fromFailed {
 		resume, err = engine.PlanResume(loaded, rec.Source)
 		if err == nil {
-			err = engine.CheckReusedPanes(loaded, resume, host.HerdrCall)
+			err = engine.CheckReusedPanes(loaded, resume, deps.HerdrCall)
 		}
 		if err != nil {
 			return preparedRetry{}, fmt.Errorf("cannot resume run %s: %w", rec.ID, err)
