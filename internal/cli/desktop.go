@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"github.com/aorumbayev/herdr-workflows/internal/config"
@@ -16,9 +17,13 @@ func newDesktopCmd() *cobra.Command {
 	cmd.PersistentFlags().String("context", "", "captured desktop context (JSON)")
 	list := &cobra.Command{Use: "list", Args: machineArgs(0), RunE: runDesktop}
 	launch := &cobra.Command{Use: "launch <name>", Args: machineArgs(1), RunE: runDesktop}
-	launch.Flags().StringArray("input", nil, "workflow input (name=value)")
+	form := &cobra.Command{Use: "form <name>", Args: machineArgs(1), RunE: runDesktop}
+	for _, c := range []*cobra.Command{form, launch} {
+		c.Flags().StringArray("input", nil, "workflow input (name=value)")
+		c.Flags().String("domains", "{}", "resolved dynamic choices (JSON)")
+	}
 	child := &cobra.Command{Use: "execute <name>", Hidden: true, Args: machineArgs(1), RunE: runDesktop}
-	cmd.AddCommand(list, launch, child)
+	cmd.AddCommand(list, form, launch, child)
 	return cmd
 }
 
@@ -36,7 +41,7 @@ func runDesktop(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		return executeRunIn(cmd, runRequest{name: args[0], inputs: payload.Inputs, runID: payload.RunID, detached: true, requireHistory: true}, app, true)
+		return executeRunIn(cmd, runRequest{name: args[0], inputs: payload.Inputs, domains: payload.Domains, runID: payload.RunID, detached: true, requireHistory: true}, app, true)
 	}
 	wf, err := workflow.LoadWorkflow(args[0], app.RepoRoot, app.Config)
 	if err != nil {
@@ -50,24 +55,52 @@ func runDesktop(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return machineErr("invalid_request", err.Error())
 	}
-	_, err = workflow.CompleteWorkflowInputs(cmd.Context(), wf, workflow.InputSessionOptions{Config: app.Config, RepoRoot: app.RepoRoot}, inputs)
+	domains, _ := cmd.Flags().GetString("domains")
+	opts := workflow.InputSessionOptions{Config: app.Config, RepoRoot: app.RepoRoot, Specs: wf.Inputs, File: wf.File}
+	if err := json.Unmarshal([]byte(domains), &opts.Domains); err != nil {
+		return machineErr("invalid_request", err.Error())
+	}
+	session := workflow.NewInputSession(opts)
+	form := cmd.Name() == "form"
+	prompt, err := session.ApplyProvided(cmd.Context(), inputs, !form)
 	if err != nil {
 		return machineErr("invalid_request", err.Error())
 	}
-	return launchClaimed(cmd, args[0], inputs, app, raw)
+	if prompt != nil {
+		in := prompt.Spec
+		return writeMachine(cmd.OutOrStdout(), desktopForm{machineSchemaVersion, true, session.Domains(), &desktopInput{in.Name, in.Type, in.Description, in.Default, prompt.Options, in.AllowCustom}})
+	}
+	collected, err := session.Result()
+	if err != nil {
+		return machineErr("invalid_request", err.Error())
+	}
+	if form {
+		return writeMachine(cmd.OutOrStdout(), desktopForm{machineSchemaVersion, true, collected.Domains, nil})
+	}
+	return launchClaimed(cmd, args[0], collected, app, raw)
+}
+
+type desktopForm struct {
+	SchemaVersion int                 `json:"schema_version"`
+	OK            bool                `json:"ok"`
+	Domains       map[string][]string `json:"domains"`
+	Prompt        *desktopInput       `json:"prompt"`
 }
 
 type desktopRow struct {
-	Name   string         `json:"name"`
-	Title  string         `json:"title"`
-	Source string         `json:"source"`
-	Inputs []desktopInput `json:"inputs"`
-	Error  string         `json:"error,omitempty"`
+	Name     string   `json:"name"`
+	Title    string   `json:"title"`
+	Source   string   `json:"source"`
+	Warnings []string `json:"warnings"`
+	Error    string   `json:"error,omitempty"`
 }
 type desktopInput struct {
-	Name        string  `json:"name"`
-	Description string  `json:"description,omitempty"`
-	Default     *string `json:"default,omitempty"`
+	Name        string   `json:"name"`
+	Type        string   `json:"type"`
+	Description string   `json:"description,omitempty"`
+	Default     *string  `json:"default,omitempty"`
+	Options     []string `json:"options,omitempty"`
+	AllowCustom bool     `json:"allow_custom,omitempty"`
 }
 
 func desktopList(cmd *cobra.Command, app config.AppContext) error {
@@ -77,21 +110,18 @@ func desktopList(cmd *cobra.Command, app config.AppContext) error {
 	}
 	rows := []desktopRow{}
 	for _, entry := range entries {
-		row := desktopRow{Name: entry.Name, Title: entry.Name, Source: entry.Source, Inputs: []desktopInput{}}
+		row := desktopRow{Name: entry.Name, Title: entry.Name, Source: entry.Source}
 		wf, err := workflow.LoadWorkflowEntry(entry, app.RepoRoot, app.Config)
 		if err == nil {
 			if wf.Hidden {
 				continue
 			}
 			row.Title = workflow.DisplayTitle(wf.Name, wf.Title)
+			row.Warnings = workflow.SensitivityLabels(wf.Sensitivity(app.RepoRoot))
 			err = desktopSupport(wf)
 		}
 		if err != nil {
 			row.Error = err.Error()
-		} else {
-			for _, input := range wf.Inputs {
-				row.Inputs = append(row.Inputs, desktopInput{input.Name, input.Description, input.Default})
-			}
 		}
 		rows = append(rows, row)
 	}
@@ -99,25 +129,55 @@ func desktopList(cmd *cobra.Command, app config.AppContext) error {
 }
 
 func desktopSupport(wf *workflow.Definition) error {
-	for _, in := range wf.Inputs {
-		if in.Type != "text" || len(in.When) > 0 {
-			return fmt.Errorf("%s: input %s: desktop requires unconditional text inputs", wf.Name, in.Name)
+	return desktopTree(wf, map[*workflow.Definition]bool{})
+}
+
+func desktopTree(wf *workflow.Definition, seen map[*workflow.Definition]bool) error {
+	if seen[wf] {
+		return nil
+	}
+	seen[wf] = true
+	check := func(step workflow.Step, label string) error {
+		at := wf.Name + ": " + label
+		switch a := step.Action.(type) {
+		case workflow.WorkflowAction:
+			if err := desktopTree(wf.Children[a.Name], seen); err != nil {
+				return fmt.Errorf("%s: %w", at, err)
+			}
+		case workflow.RunAction:
+			if a.Pane != nil || a.ReadyWhen != "" || a.Background {
+				return fmt.Errorf("%s: desktop does not support placed run", at)
+			}
+		case workflow.HerdrAction:
+			return fmt.Errorf("%s: desktop does not support herdr: %s", at, a.Method)
+		default:
+			return fmt.Errorf("%s: desktop does not support %s", at, workflow.ActionKind(step.Action))
+		}
+		return desktopRefs(at, workflow.TemplateRefs([]workflow.Step{step}, nil, nil))
+	}
+	for i, step := range wf.Steps {
+		label := fmt.Sprintf("step %d", i+1)
+		if step.ID != "" {
+			label += " (" + step.ID + ")"
+		}
+		if err := check(step, label); err != nil {
+			return err
 		}
 	}
 	if wf.OnFailure != nil {
-		return fmt.Errorf("%s: desktop does not support on_failure", wf.Name)
-	}
-	for i, step := range wf.Steps {
-		run, ok := step.Action.(workflow.RunAction)
-		if !ok || run.Pane != nil || run.Background || run.ReadyWhen != "" || len(step.When) > 0 {
-			return fmt.Errorf("%s: step %d (%s): desktop requires an unconditional blocking local run, got %s", wf.Name, i+1, step.ID, workflow.ActionKind(step.Action))
+		if err := check(workflow.Step{Action: wf.OnFailure}, "on_failure"); err != nil {
+			return err
 		}
 	}
-	for _, ref := range workflow.TemplateRefs(wf.Steps, wf.Returns, nil) {
+	return desktopRefs(wf.Name+": returns", workflow.TemplateRefs(nil, wf.Returns, nil))
+}
+
+func desktopRefs(at string, refs []workflow.TemplatePath) error {
+	for _, ref := range refs {
 		if ref.Root == "context" && len(ref.Segments) > 0 {
 			switch ref.Segments[0] {
 			case "agent", "transcript", "transcript_file", "selection", "worktree":
-				return fmt.Errorf("%s: desktop does not provide context.%s", wf.Name, ref.Segments[0])
+				return fmt.Errorf("%s: desktop does not provide context.%s", at, ref.Segments[0])
 			}
 		}
 	}

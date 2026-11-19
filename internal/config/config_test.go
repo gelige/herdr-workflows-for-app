@@ -423,7 +423,7 @@ func TestEnsureLocalConfigGitignored(t *testing.T) {
 }
 
 func TestNoProfilesConfiguredMessage(t *testing.T) {
-	msg := NoProfilesConfiguredMessage("/g/config.yaml", "/r/.hwf/config.yaml")
+	msg := (Config{globalPath: "/g/config.yaml"}).NoProfilesConfiguredMessage("/r")
 	for _, want := range []string{"no profiles configured", "/g/config.yaml", "/r/.hwf/config.yaml", "hwf init", "hwf init --global"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message missing %q: %s", want, msg)

@@ -8,7 +8,7 @@ import (
 )
 
 func isAllowedTSJSPath(rel string) bool {
-	return strings.HasPrefix(rel, "docs/")
+	return strings.HasPrefix(rel, "docs/") || rel == "mods/workflows/main.js"
 }
 
 func isProductTSJSViolation(rel string) bool {
@@ -35,6 +35,6 @@ func TestRepoHasNoProductTypeScriptOrJavaScript(t *testing.T) {
 		}
 	}
 	if len(violations) > 0 {
-		t.Fatalf("unexpected tracked .ts/.js outside allowlist (docs/ only):\n%s", strings.Join(violations, "\n"))
+		t.Fatalf("unexpected tracked .ts/.js outside docs and the desktop mod entry point:\n%s", strings.Join(violations, "\n"))
 	}
 }

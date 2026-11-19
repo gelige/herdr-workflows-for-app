@@ -15,7 +15,7 @@
 
 ---
 
-For local command workflows in Herdr Desktop, see the [desktop picker preview](docs/desktop.md).
+To run a local command workflow or a child workflow in Herdr Desktop, see the [desktop picker preview](docs/desktop.md).
 
 You retype the same sequence every day: run the tests, read the diff, ask an agent to review it. herdr-workflows is a [herdr](https://herdr.dev) plugin that writes that sequence once, as a short YAML file, and starts it from a hotkey. Each step does one of four things:
 

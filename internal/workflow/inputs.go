@@ -231,8 +231,7 @@ func (s *InputSession) resolveOptions(ctx context.Context, input InputSpec) ([]s
 	if input.Type == "profile" {
 		options := config.ProfileNames(s.opts.Config)
 		if len(options) == 0 {
-			global, _ := config.GlobalConfigPath()
-			return nil, fmt.Errorf("input '%s': %s", input.Name, config.NoProfilesConfiguredMessage(global, config.RepoConfigPath(s.opts.RepoRoot)))
+			return nil, fmt.Errorf("input '%s': %s", input.Name, s.opts.Config.NoProfilesConfiguredMessage(s.opts.RepoRoot))
 		}
 		return options, nil
 	}
@@ -395,13 +394,21 @@ func (s *InputSession) Result() (CollectedInputs, error) {
 
 // CompleteFromProvided runs the session without a prompt.
 func (s *InputSession) CompleteFromProvided(ctx context.Context, provided map[string]string) (CollectedInputs, error) {
+	if _, err := s.ApplyProvided(ctx, provided, true); err != nil {
+		return CollectedInputs{}, err
+	}
+	return s.Result()
+}
+
+// ApplyProvided replays supplied answers and returns the next prompt, or fills defaults in noninteractive mode.
+func (s *InputSession) ApplyProvided(ctx context.Context, provided map[string]string, fillDefaults bool) (*InputPrompt, error) {
 	declared := map[string]bool{}
 	for _, input := range s.opts.Specs {
 		declared[input.Name] = true
 	}
 	for name := range provided {
 		if !declared[name] {
-			return CollectedInputs{}, fmt.Errorf("unknown input '%s'", name)
+			return nil, fmt.Errorf("unknown input '%s'", name)
 		}
 	}
 	for name := range s.opts.Domains {
@@ -413,16 +420,16 @@ func (s *InputSession) CompleteFromProvided(ctx context.Context, provided map[st
 			}
 		}
 		if !valid {
-			return CollectedInputs{}, fmt.Errorf("launch payload domain '%s' must name a declared dynamic choice input", name)
+			return nil, fmt.Errorf("launch payload domain '%s' must name a declared dynamic choice input", name)
 		}
 	}
 	for {
 		current := s.Current(ctx)
 		if current.Cancelled {
-			return CollectedInputs{}, fmt.Errorf("input collection cancelled")
+			return nil, fmt.Errorf("input collection cancelled")
 		}
 		if current.Err != nil {
-			return CollectedInputs{}, current.Err
+			return nil, current.Err
 		}
 		if current.Done {
 			break
@@ -430,21 +437,24 @@ func (s *InputSession) CompleteFromProvided(ctx context.Context, provided map[st
 		name := current.Prompt.Spec.Name
 		value, supplied := provided[name]
 		if !supplied {
+			if !fillDefaults {
+				return current.Prompt, nil
+			}
 			if current.Prompt.Spec.Default == nil {
-				return CollectedInputs{}, fmt.Errorf("missing input '%s' (--input %s=…)", name, name)
+				return nil, fmt.Errorf("missing input '%s' (--input %s=…)", name, name)
 			}
 			value = *current.Prompt.Spec.Default
 		}
 		if err := s.Answer(value); err != nil {
-			return CollectedInputs{}, err
+			return nil, err
 		}
 	}
 	for name := range provided {
 		if _, ok := s.Values()[name]; !ok {
-			return CollectedInputs{}, fmt.Errorf("input '%s' is inactive under current answers", name)
+			return nil, fmt.Errorf("input '%s' is inactive under current answers", name)
 		}
 	}
-	return s.Result()
+	return nil, nil
 }
 
 func resolveInput(file, name string, raw RawInputValue) (InputSpec, error) {
@@ -811,11 +821,8 @@ func ListWorkflows(repoRoot string, supplied ...config.Config) ([]ListEntry, err
 		}
 		entry.Hidden, entry.Title, entry.Description = workflow.Hidden, workflow.Title, workflow.Description
 		entry.Inputs, entry.RepoOwned = workflow.Inputs, workflow.RepoOwned
-		flags := AnalyzeResolvedSensitivity(Document{
-			Steps: workflow.Steps, Returns: workflow.Returns, OnFailure: workflow.OnFailure,
-		}, workflow.Name, repoRoot)
-		dynamic := slices.ContainsFunc(workflow.Inputs, func(input InputSpec) bool { return input.DynamicOptions != nil })
-		entry.HasCommands, entry.NeedsTranscript = flags.HasCommands || dynamic, flags.HasTranscript || workflow.NeedsTranscript
+		flags := workflow.Sensitivity(repoRoot)
+		entry.HasCommands, entry.NeedsTranscript = flags.HasCommands, flags.HasTranscript
 		entry.SensitiveMethods, entry.UnresolvedChildren = flags.SensitiveMethods, flags.UnresolvedChildren
 		result[i] = entry
 	}

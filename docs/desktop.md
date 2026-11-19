@@ -1,6 +1,8 @@
 # Desktop picker preview
 
-Run a workflow from a local terminal pane in Herdr Desktop. The picker supports text inputs and blocking local `run:` steps. It checks the complete definition before launch. An unavailable row shows the reason when you select it.
+Run a workflow from a local terminal pane in Herdr Desktop. The picker supports blocking local `run:` steps, `when:` conditions, child workflows, and failure handlers. Before it collects inputs, it checks every step, including children and failure handlers. Select an unavailable row to see the workflow, step, and unsupported operation.
+
+The picker shows the workflow source and sensitivity labels before you select a workflow. Selecting a workflow can run a dynamic choice command when its input becomes active. The form shows one active input at a time. Select a profile or choice, or enter text and select **Next**. A choice with `allow_custom: true` also accepts text. The detached run uses the choices collected by the form.
 
 ## Try the picker
 
@@ -27,7 +29,7 @@ steps:
 ```
 
 1. Open a terminal pane in that checkout. Open the picker with `herdr-app do mod.open --name workflows`.
-2. Select **Check Message**, enter `hello`, and select **Run workflow**. The run detail shows its ID.
+2. Select **Check Message**, enter `hello`, select **Next**, then select **Run workflow**. The run detail shows its ID.
 3. Press Escape. Reopen the picker, select **Recent runs**, and select the same ID. Both steps should show `succeeded`.
 4. Run it again with `goodbye`. The first step should succeed and the second should fail. Use **Refresh run** if you open the detail before the run finishes.
 

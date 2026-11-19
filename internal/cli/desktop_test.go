@@ -40,7 +40,7 @@ steps:
 	var list struct {
 		Workflows []desktopRow `json:"workflows"`
 	}
-	if err := json.Unmarshal([]byte(listed.stdout), &list); err != nil || len(list.Workflows) != 2 || len(list.Workflows[0].Inputs) != 1 || list.Workflows[1].Error == "" {
+	if err := json.Unmarshal([]byte(listed.stdout), &list); err != nil || len(list.Workflows) != 2 || len(list.Workflows[0].Warnings) != 1 || list.Workflows[1].Error == "" {
 		t.Fatalf("discovery: %+v", listed)
 	}
 	expectMachineError(t, call("desktop", "launch", "unsupported", "--context", context), "unsupported_workflow")
@@ -73,5 +73,103 @@ steps:
 		if len(runs.Runs) != 1 || runs.Runs[0]["id"] != id {
 			t.Fatal(runs)
 		}
+	}
+}
+
+func TestDesktopSequentialChild(t *testing.T) {
+	root := t.TempDir()
+	env := boardEnv(t, root)
+	ctx := fmt.Sprintf(`{"machine":null,"space":"s","tab":"t","pane":"p","terminal":"term","cwd":%q,"appHome":%q}`, root, root)
+	call := func(command string, extra ...string) cliResult {
+		return runCLI(append([]string{"desktop", command, "parent", "--context", ctx}, extra...), root, env, "")
+	}
+	writeWorkflow(t, root, "parent", `version: v1alpha1
+inputs:
+  mode: [pick, skip]
+  branch:
+    options: {run: [sh, choices.sh]}
+    allow_custom: true
+    when: '{{inputs.mode}} == "pick"'
+steps:
+  - run: [touch, started]
+  - id: child
+    workflow: child
+    inputs: {message: '{{inputs.branch}}'}
+    when: '{{inputs.mode}} == "pick"'
+  - run: [test, '{{steps.child}}', '=', custom]
+    when: '{{inputs.mode}} == "pick"'
+`)
+	writeWorkflow(t, root, "child", `version: v1alpha1
+inputs: {message: text}
+steps:
+  - id: echo
+    run: [printf, '%s', '{{inputs.message}}']
+returns: '{{steps.echo.stdout}}'
+`)
+	if err := os.WriteFile(filepath.Join(root, "choices.sh"), []byte("echo called >> calls\necho main\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	form := func(args ...string) desktopForm {
+		t.Helper()
+		got := call("form", args...)
+		var result desktopForm
+		if err := json.Unmarshal([]byte(got.stdout), &result); got.code != 0 || err != nil || !result.OK {
+			t.Fatalf("form: %+v", got)
+		}
+		return result
+	}
+	if first := form(); first.Prompt == nil || first.Prompt.Name != "mode" {
+		t.Fatal(first)
+	}
+	if skip := form("--input", "mode=skip"); skip.Prompt != nil || len(skip.Domains) != 0 {
+		t.Fatal(skip)
+	}
+	pick := form("--input", "mode=pick")
+	if pick.Prompt == nil || !pick.Prompt.AllowCustom || strings.Join(pick.Prompt.Options, ",") != "main" {
+		t.Fatal(pick)
+	}
+	snapshot, err := json.Marshal(pick.Domains)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--domains", string(snapshot), "--input", "mode=pick", "--input", "branch=custom"}
+	if done := form(args...); done.Prompt != nil {
+		t.Fatal(done)
+	}
+	id := decodeMachine(t, call("launch", args...)).Run["id"].(string)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		detail := decodeMachine(t, runCLI([]string{"runs", "get", id, "--json"}, root, env, "")).Run
+		if detail["status"] == "succeeded" {
+			break
+		}
+		if detail["status"] != "running" || time.Now().After(deadline) {
+			t.Fatal(detail)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if calls, err := os.ReadFile(filepath.Join(root, "calls")); err != nil || string(calls) != "called\n" {
+		t.Fatalf("choice calls: %q, %v", calls, err)
+	}
+	if err := os.Remove(filepath.Join(root, "started")); err != nil {
+		t.Fatal(err)
+	}
+	writeWorkflow(t, root, "child", `version: v1alpha1
+inputs: {message: text}
+steps:
+  - id: echo
+    run: [printf, '%s', '{{inputs.message}}']
+returns: '{{steps.echo.stdout}}'
+on_failure:
+  herdr: notification.show
+  params: {title: failed}
+`)
+	got := call("launch", "--input", "mode=skip")
+	expectMachineError(t, got, "unsupported_workflow")
+	if !strings.Contains(got.stdout, "child: on_failure: desktop does not support herdr: notification.show") {
+		t.Fatal(got)
+	}
+	if _, err := os.Stat(filepath.Join(root, "started")); !os.IsNotExist(err) {
+		t.Fatalf("parent started: %v", err)
 	}
 }

@@ -14,7 +14,11 @@ function captureContext() {
 
 async function helper(args) {
   const r = await exec(appHome() + "/data/workflows/hwf", args);
-  if (r.code !== 0) throw new Error(r.stderr.trim() || r.stdout.trim());
+  if (r.code !== 0) {
+    let message = r.stderr.trim() || r.stdout.trim();
+    try { message = JSON.parse(r.stdout).error.message || message; } catch {}
+    throw new Error(message);
+  }
   return JSON.parse(r.stdout);
 }
 
@@ -66,10 +70,29 @@ export default class Workflows extends View {
     this.error = row.error || "";
     if (!row.error) {
       this.selected = row;
-      this.fields = row.inputs.map(i => InputState.new({ value: i.default ?? "" }));
-      this.page = "form";
+      this.answers = [];
+      this.domains = {};
+      this.task(cx, () => this.advance(this.answers));
     }
     cx.notify();
+  }
+
+  formArgs(answers) {
+    return [this.selected.name, "--domains", JSON.stringify(this.domains),
+      ...answers.flatMap(([name, value]) => ["--input", name + "=" + value])];
+  }
+
+  async advance(answers) {
+    const form = await this.desktop("form", this.formArgs(answers));
+    this.answers = answers;
+    this.domains = form.domains;
+    this.prompt = form.prompt;
+    if (this.prompt) this.field = InputState.new({ value: this.prompt.default ?? "" });
+    this.page = "form";
+  }
+
+  answer(cx, value) {
+    this.task(cx, () => this.advance([...this.answers, [this.prompt.name, value]]));
   }
 
   async detail(id) {
@@ -78,10 +101,8 @@ export default class Workflows extends View {
   }
 
   launch(cx) {
-    const args = [this.selected.name];
-    this.selected.inputs.forEach((i, n) => args.push("--input", i.name + "=" + this.fields[n].value()));
     this.task(cx, async () => {
-      const result = await this.desktop("launch", args);
+      const result = await this.desktop("launch", this.formArgs(this.answers));
       await this.detail(result.run.id);
     });
   }
@@ -97,12 +118,18 @@ export default class Workflows extends View {
       if (this.page === "pick") {
         if (!this.rows.length) rows.push(div().child("No workflows found."));
         for (const r of this.rows) rows.push(button("wf-" + r.name,
-          `${r.title} · ${r.source}${r.error ? " (unavailable)" : ""}`, (_, cx) => this.select(r, cx)));
+          [r.title, r.source, ...(r.warnings ?? []), ...(r.error ? ["unavailable"] : [])].join(" · "), (_, cx) => this.select(r, cx)));
       } else if (this.page === "form") {
         rows.push(div().child(`Run ${this.selected.name} (${this.selected.source})`));
-        this.selected.inputs.forEach((i, n) => rows.push(div().child(i.description || i.name),
-          Input.new(this.fields[n]).h(32).bg(theme().input)));
-        rows.push(button("launch", "Run workflow", (_, cx) => this.launch(cx)));
+        rows.push(div().child(this.selected.warnings.join(" · ")));
+        const i = this.prompt;
+        if (i) {
+          rows.push(div().child(i.description || i.name));
+          for (const [n, option] of (i.options ?? []).entries())
+            rows.push(button("option-" + n, option, (_, cx) => this.answer(cx, option)));
+          if (i.type === "text" || i.allow_custom) rows.push(Input.new(this.field).h(32).bg(theme().input),
+            button("next", "Next", (_, cx) => this.answer(cx, this.field.value())));
+        } else rows.push(button("launch", "Run workflow", (_, cx) => this.launch(cx)));
       } else if (this.page === "history") {
         if (!this.runs.length) rows.push(div().child("No recorded runs in this checkout."));
         for (const r of this.runs) rows.push(button(r.id, `${r.workflow} · ${r.status} · ${r.display_id}`,
