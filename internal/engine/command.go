@@ -448,7 +448,12 @@ func ShellStep(frame StepFrame) (StepOutcome, error) {
 	if env == nil {
 		env = os.Environ()
 	}
-
+	bin, err := os.Executable()
+	if err != nil {
+		return StepOutcome{OK: false, Error: err.Error()}, nil
+	}
+	hwf["HERDR_WORKFLOWS_BIN"] = bin
+	hwf["HERDR_WORKFLOWS_DESKTOP_HOME"] = frame.Opts.Ctx.DesktopHome
 	mergedEnv := MergeStepEnv(env, hwf, stepEnv)
 	return localCommand(frame, action, cwd, mergedEnv), nil
 }

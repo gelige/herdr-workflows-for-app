@@ -393,7 +393,7 @@ func TestWorktreeDeleteRemovesCheckoutAndReportsBranchOutcome(t *testing.T) {
 		{
 			scope: "worktree-and-branch",
 			env:   map[string]string{"HWF_E2E_BRANCH_UNMERGED": "1"},
-			body:  "removed the feature-seed worktree; branch kept, it is not merged (git branch -D feature-seed)",
+			body:  "removed the feature-seed worktree; branch kept: git branch failed (exit 1): branch is not fully merged",
 		},
 	}
 	for _, scenario := range scenarios {
@@ -402,6 +402,9 @@ func TestWorktreeDeleteRemovesCheckoutAndReportsBranchOutcome(t *testing.T) {
 		}, scenario.env)
 		if findCall(calls, "worktree.create") != nil {
 			t.Fatal("unexpected worktree.create")
+		}
+		if removed := findCall(calls, "worktree.remove"); removed == nil || removed.Params["workspace_id"] != "w2" || removed.Params["force"] != false {
+			t.Fatalf("expected non-forced removal of workspace w2: %v", removed)
 		}
 		shown := notifications(calls)
 		if len(shown) != 1 {

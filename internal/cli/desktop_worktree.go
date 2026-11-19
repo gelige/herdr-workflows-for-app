@@ -143,15 +143,24 @@ func (h desktopHost) addCheckout(cwd, branch, base, path string, existing bool) 
 	return path, err
 }
 
-func (h desktopHost) checkoutSpace(path, label string, hasLabel, focus bool) (map[string]any, error) {
+func lockCheckout(path string) (*os.File, error) {
 	dir, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = dir.Close() }()
 	if err := syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = dir.Close()
 		return nil, fmt.Errorf("lock checkout %q: %w", path, err)
 	}
+	return dir, nil
+}
+
+func (h desktopHost) checkoutSpace(path, label string, hasLabel, focus bool) (map[string]any, error) {
+	dir, err := lockCheckout(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = dir.Close() }()
 	spaces, err := h.spaces()
 	if err != nil {
 		return nil, err

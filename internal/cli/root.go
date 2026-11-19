@@ -97,6 +97,7 @@ func newRoot() *cobra.Command {
 		newRunsCmd(),
 		newInitCmd(),
 		newWorkflowCmd(),
+		newWorktreeCmd(),
 		newLaunchCmd(),
 		newPickerCmd(),
 		newConsoleCmd(),

@@ -73,6 +73,7 @@ type desktopPane struct {
 
 type windowSpace struct {
 	ID      string
+	Name    string
 	Folder  string
 	Active  bool
 	Machine json.RawMessage
@@ -86,6 +87,9 @@ type windowSpace struct {
 func (h desktopHost) spaces() ([]windowSpace, error) {
 	var list struct{ Spaces []windowSpace }
 	err := h.command(10*time.Second, &list, "herdr-app", "ls")
+	if err == nil && list.Spaces == nil {
+		err = fmt.Errorf("desktop response has no spaces list")
+	}
 	return list.Spaces, err
 }
 

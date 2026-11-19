@@ -128,43 +128,10 @@ steps:
       - '{{inputs.mode}} != "create"'
       - '{{inputs.mode}} == "delete"'
     env:
+      REPO: "{{steps.repo.stdout}}"
       WT: "{{inputs.worktree}}"
       SCOPE: "{{inputs.scope}}"
-    run: |
-      set -eu
-      for tool in herdr jq; do
-        command -v "$tool" >/dev/null 2>&1 || {
-          echo "delete requires $tool on PATH" >&2
-          exit 1
-        }
-      done
-      list=$(herdr worktree list --cwd . --json) || {
-        echo "delete requires a running herdr TUI server" >&2
-        exit 1
-      }
-      root=$(printf %s "$list" | jq -r '.result.source.repo_root')
-      entry=$(printf %s "$list" | jq -c --arg b "$WT" \
-        'first(.result.worktrees[] | select(.is_linked_worktree and .branch == $b))')
-      if [ -z "$entry" ] || [ "$entry" = null ]; then
-        echo "no worktree checkout for branch $WT" >&2
-        exit 1
-      fi
-      path=$(printf %s "$entry" | jq -r '.path')
-      ws=$(printf %s "$entry" | jq -r '.open_workspace_id // empty')
-
-      if [ -n "$ws" ]; then
-        herdr worktree remove --workspace "$ws"
-      else
-        git -C "$root" worktree remove "$path"
-      fi
-
-      if [ "$SCOPE" = worktree-only ]; then
-        printf %s "removed the $WT worktree; branch kept"
-      elif git -C "$root" branch -d "$WT" >/dev/null 2>&1; then
-        printf %s "removed the $WT worktree and its branch"
-      else
-        printf %s "removed the $WT worktree; branch kept, it is not merged (git branch -D $WT)"
-      fi
+    run: exec "$HERDR_WORKFLOWS_BIN" worktree remove --repo "$REPO" --branch "$WT" --scope "$SCOPE"
 
   - when:
       - '{{inputs.mode}} != "create"'
