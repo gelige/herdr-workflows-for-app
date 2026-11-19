@@ -77,13 +77,13 @@ func TestDesktopReceiptsRejectUnrelatedIdle(t *testing.T) {
 	}
 }
 
-func TestDesktopPreflightRejectsUnsupportedSplits(t *testing.T) {
+func TestDesktopSplitPreflight(t *testing.T) {
 	size := 35
 	focus := false
-	for _, pane := range []*workflow.PaneSpec{{Open: "beside", Size: &size}, {Open: "below", Focus: &focus}} {
+	for _, pane := range []*workflow.PaneSpec{{Open: "beside", Size: &size}, {Open: "below", Focus: &focus}, {Open: "beside", Name: "Review"}} {
 		wf := &workflow.Definition{Name: "child", Steps: []workflow.Step{{Action: workflow.AgentAction{Pane: pane}}}}
-		if err := desktopSupport(wf); err == nil {
-			t.Fatalf("accepted %+v", pane)
+		if err := desktopSupport(wf); (err != nil) != (pane.Name != "") {
+			t.Fatalf("%+v: %v", pane, err)
 		}
 	}
 }

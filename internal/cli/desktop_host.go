@@ -38,7 +38,11 @@ func desktopRunnerDeps(ctx config.InvocationContext) engine.RunnerDeps {
 }
 
 func (h desktopHost) command(timeout time.Duration, result any, command ...string) error {
-	r, err := caps.Spawn(command, caps.SpawnOpts{TimeoutMs: max(1, int(timeout.Milliseconds())), MaxCaptureSource: command[0], Env: append(os.Environ(), "HERDR_APP_HOME="+h.ctx.DesktopHome)})
+	return h.commandInput(nil, timeout, result, command...)
+}
+
+func (h desktopHost) commandInput(input *string, timeout time.Duration, result any, command ...string) error {
+	r, err := caps.Spawn(command, caps.SpawnOpts{Stdin: input, TimeoutMs: max(1, int(timeout.Milliseconds())), MaxCaptureSource: command[0], Env: append(os.Environ(), "HERDR_APP_HOME="+h.ctx.DesktopHome)})
 	if err != nil {
 		return err
 	}
@@ -160,11 +164,32 @@ func (h desktopHost) openSplit(o engine.PlaceOpts, argv []string, result *create
 	if o.Open == "below" {
 		direction = "down"
 	}
+	var before desktopSelection
+	if !o.Focus {
+		before, err = h.selection()
+		if err != nil {
+			return err
+		}
+		if before.Tab == base.TabID && before.Pane == "" {
+			return fmt.Errorf("cannot preserve focus: desktop status has no focused pane")
+		}
+	}
 	if err := h.do("pane.split", map[string]any{"pane": base.PaneID, "direction": direction, "argv": argv}, result); err != nil {
 		return err
 	}
 	if result.Pane == "" {
 		return fmt.Errorf("pane.split returned no pane")
 	}
-	return h.do("pane.focus", map[string]any{"pane": result.Pane}, nil)
+	if o.Focus {
+		err = h.do("pane.focus", map[string]any{"pane": result.Pane}, nil)
+	} else if before.Tab == base.TabID && before.Space == base.WorkspaceID {
+		err = h.restoreSplitFocus(before, result.Pane)
+	}
+	if err == nil && o.Size != nil {
+		err = h.resizeSplit(base, result.Pane, direction, *o.Size)
+	}
+	if err != nil {
+		return fmt.Errorf("created desktop pane %s but could not finish placement: %w", result.Pane, err)
+	}
+	return nil
 }

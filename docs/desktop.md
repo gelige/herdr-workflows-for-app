@@ -44,12 +44,24 @@ Open **Recent runs** and select a run to see its steps and failure explanation. 
 With `herdr-app` 0.1.16 and `hc` 0.1.21 on `PATH`, the README review opens the agent beside the pane that opened the picker. Set `profiles.claude.kind` to the interactive executable in the desktop or repository config. The program must report its agent status to herdr-core.
 
 - **Tab:** `pane.open: tab` accepts an explicit local space, tab name, and `focus: false`. A background tab keeps the selected tab by default.
-- **Split:** `beside` and `below` target the captured pane or the explicit `pane.target`. A foreground split selects the new pane. The app does not accept a split percentage or `focus: false`. For a background split, set `focus: true`.
+- **Split:** `beside` and `below` target the captured pane or the explicit `pane.target`. A foreground split selects the new pane by default. The adapter supports `size` and `focus: false` as described below. Preflight still rejects an explicit `pane.name` for splits.
 - **Readiness:** a placed command can wait for `ready_when` to match a line of recent terminal output. `timeout` fails the step. The result includes the matching line and desktop pane, tab, and space IDs. The core does not provide a TUI read revision.
 - **Agent:** a new agent uses its profile executable and arguments. `target: "{{context.agent}}"` sends to the captured agent. A later step can target a previous agent's `pane_id`. The core must report `idle` for guarded delivery. A blocking step waits for the submitted turn to advance and reads its managed response. `expect` and `pane.close` apply to that result. A background step returns after the agent starts working. For a large background prompt, the runner keeps its private prompt file in `.hwf/tmp` so the agent can read it after launch.
 - **Transcript:** configured transcript commands run for the agent in the captured pane. The built-in Claude reader needs a native session ID. The adapter recognizes an explicit `claude --session-id UUID` or `claude --resume UUID` in the foreground command. For a session without an explicit ID, configure a transcript command.
 
-To repeat the live turn check, point `HERDR_APP_HOME` and `hc` at a disposable desktop window and its local core. Run `HWF_DESKTOP_LIVE=1 go test ./internal/cli -run '^TestDesktopLiveTurns$' -count=1`. The check creates and closes a test space. It uses a local reporting program in place of a model service.
+### Split workarounds and when to replace them
+
+These workarounds apply to `herdr-app` 0.1.16 and `hc` 0.1.21. The placement code lives in `internal/cli/desktop_host.go` and `internal/cli/desktop_split.go`.
+
+| YAML request | What the adapter does today | When to replace it |
+| --- | --- | --- |
+| `size: 40` on a split | After `pane.split`, read the local `herdr-app` layout with `doc.get` through `hc connect`. Find the original and new panes as adjacent siblings in the target tab. Set their weights with two `layout.resize` calls: 60% of their combined weight to the original and 40% to the new pane. Other siblings keep their weights. | Use a native split ratio when the app can assign a percentage of the **target pane** at creation. A resize command that accepts pixels alone does not provide that contract. |
+| `focus: false`, including the default for a background split | Read `herdr-app status` before the split. If the target tab was visible, restore its previously focused pane with `pane.focus` only if the same space and tab still show the new pane. For a hidden target tab, do not switch to it. | Use a native no-focus split when it preserves the visible selection without a separate focus command. Check both visible and hidden target tabs. |
+| `open: "{{inputs.placement}}"` in `handoff` | Let the engine resolve the choice. `tab` goes directly to `tab.new` with `focus: false`. Only `beside` and `below` use split focus restoration. | Keep dispatch by the resolved value. If Desktop adds one placement command for all three choices, verify that a background tab and both split directions preserve the visible selection. |
+
+The size is a layout weight, not a pixel guarantee. The adapter waits briefly for the new pair to appear in the core's layout. It fails if it cannot identify the pair or if either pane has a fixed or constrained size. Split, resize, and focus restoration are separate commands. An error after creation reports the new pane ID and leaves the pane open. Focus can switch briefly, a split can clear zoom, and a manual selection between the last status check and `pane.focus` can still race with restoration.
+
+To verify a replacement API, point `HERDR_APP_HOME` and `hc` at a disposable desktop window and its local core. Run `HWF_DESKTOP_LIVE=1 go test ./internal/cli -run '^TestDesktopLive' -count=1`. The tests check split weights with a third sibling, focus when the anchor was not selected, placement in a hidden tab, and managed turns with a local reporting program.
 
 ## Raw method compatibility
 
@@ -77,16 +89,16 @@ After focus or rename, templates can read `tab.tab_id`, `tab.workspace_id`, `tab
 
 ## Shipped examples
 
-A Linux check called `desktop launch` for all eight YAML files in a disposable checkout. Four runs succeeded in history. Four stopped at split preflight before any step ran. The test used a local Git remote, a system notification service, and `/usr/bin/true` as the agent executable for the two worktree runs.
+A Linux check called `desktop launch` for all eight unchanged example files in a disposable checkout. All eight succeeded in history. The check used a local reporting program for managed turns, a local Git remote, `xclip`, a system notification service, and `/usr/bin/true` for the two worktree examples.
 
 | Example | Result |
 | --- | --- |
-| `adversarial-revise` | `adversarial-revise: step 1 (proposal): desktop splits do not support pane.size or pane.name` |
-| `branch-check` | Succeeded in `status` mode on a clean tree. |
-| `handoff` | `handoff: step 2: desktop splits require focus: true` |
-| `prompt-enhance` | `prompt-enhance: step 2 (refined): desktop splits require focus: true` |
+| `adversarial-revise` | The proposal and critique ran in sized splits. The `APPROVE` verdict skipped the revision. |
+| `branch-check` | Succeeded in `status` mode with no unstaged changes. |
+| `handoff` | The brief completed and the background handoff launched for each choice: `tab`, `beside`, and `below`. |
+| `prompt-enhance` | The managed turn completed in a split with `focus: false`. The Linux clipboard step succeeded. |
 | `remote-branch-log` | Succeeded with `origin/main`. The runner submitted the commit log as a notification. |
-| `review-gate` | `review-gate: step 2 (review): desktop splits do not support pane.size or pane.name` |
+| `review-gate` | A nonempty diff reached the reviewer in a sized split. The `APPROVE` verdict reached the notification step. |
 | `worktree` | Succeeded in `create` mode with Git 2.56.0, including the child layout. With Git 2.34.1 the `ref` input fails because `git for-each-ref` lacks `--exclude`. |
 | `worktree-layout` | Succeeded for an existing terminal pane. The agent step submitted its command without waiting for readiness. |
 

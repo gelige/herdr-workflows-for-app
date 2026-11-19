@@ -164,11 +164,11 @@ func desktopTree(wf *workflow.Definition, seen map[*workflow.Definition]bool) er
 				return fmt.Errorf("%s: %w", at, err)
 			}
 		case workflow.RunAction:
-			if err := desktopPlacement(at, wf.Inputs, a.Pane, a.Background); err != nil {
+			if err := desktopPlacement(at, wf.Inputs, a.Pane); err != nil {
 				return err
 			}
 		case workflow.AgentAction:
-			if err := desktopPlacement(at, wf.Inputs, a.Pane, a.Background); err != nil {
+			if err := desktopPlacement(at, wf.Inputs, a.Pane); err != nil {
 				return err
 			}
 		case workflow.HerdrAction:
@@ -237,8 +237,8 @@ func desktopRefs(at string, wf *workflow.Definition, refs []workflow.TemplatePat
 	return nil
 }
 
-func desktopPlacement(at string, inputs []workflow.InputSpec, pane *workflow.PaneSpec, background bool) error {
-	if pane == nil || pane.Open == "tab" {
+func desktopPlacement(at string, inputs []workflow.InputSpec, pane *workflow.PaneSpec) error {
+	if pane == nil || pane.Open == "tab" || pane.Name == "" {
 		return nil
 	}
 	for _, ref := range workflow.TextTemplates(pane.Open) {
@@ -248,11 +248,5 @@ func desktopPlacement(at string, inputs []workflow.InputSpec, pane *workflow.Pan
 			}
 		}
 	}
-	if pane.Size != nil || pane.Name != "" {
-		return fmt.Errorf("%s: desktop splits do not support pane.size or pane.name", at)
-	}
-	if (pane.Focus == nil && background) || (pane.Focus != nil && !*pane.Focus) {
-		return fmt.Errorf("%s: desktop splits require focus: true", at)
-	}
-	return nil
+	return fmt.Errorf("%s: desktop splits do not support pane.name", at)
 }
