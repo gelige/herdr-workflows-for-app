@@ -13,7 +13,7 @@ function captureContext() {
 }
 
 async function helper(args) {
-  const r = await exec(appHome() + "/data/workflows/hwf", args);
+  const r = await exec(appHome() + "/mods/workflows/hwf", args);
   if (r.code !== 0) {
     let message = r.stderr.trim() || r.stdout.trim();
     try { message = JSON.parse(r.stdout).error.message || message; } catch {}
@@ -128,7 +128,7 @@ export default class Workflows extends View {
           [r.title, r.source, ...(r.warnings ?? []), ...(r.error ? ["unavailable"] : [])].join(" · "), (_, cx) => this.select(r, cx)));
       } else if (this.page === "form") {
         rows.push(div().child(`Run ${this.selected.name} (${this.selected.source})`));
-        rows.push(div().child(this.selected.warnings.join(" · ")));
+        if (this.selected.warnings?.length) rows.push(div().child(this.selected.warnings.join(" · ")));
         const i = this.prompt;
         if (i) {
           rows.push(div().child(i.description || i.name));

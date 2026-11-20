@@ -15,7 +15,7 @@
 
 ---
 
-To run this diff review in Herdr Desktop, see the [desktop picker preview](docs/desktop.md). The picker can retry failed runs. Check the [example compatibility table](docs/desktop.md#shipped-examples) before you try a gallery workflow.
+To run this diff review in Herdr Desktop, [install the desktop package](docs/desktop.md#install-the-desktop-package). See the [picker recipe and preview](RECIPE.md) and the [example compatibility table](docs/desktop.md#shipped-examples).
 
 You retype the same sequence every day: run the tests, read the diff, ask an agent to review it. herdr-workflows is a [herdr](https://herdr.dev) plugin that writes that sequence once, as a short YAML file, and starts it from a hotkey. Each step does one of four things:
 

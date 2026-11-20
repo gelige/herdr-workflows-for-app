@@ -4,17 +4,26 @@ Run a workflow from a local terminal pane in Herdr Desktop. The picker supports 
 
 The picker shows the workflow source and sensitivity labels before you select a workflow. Selecting a workflow can run a dynamic choice command when its input becomes active. The form shows one active input at a time. Select a profile or choice, or enter text and select **Next**. A choice with `allow_custom: true` also accepts text. The detached run uses the choices collected by the form.
 
-## Try the picker
+## Install the desktop package
 
-From this source checkout, build the Go helper and copy the mod into your Herdr app home:
+Tested in a clean Linux amd64 desktop home with `herdr-app` 0.1.16 and `hc` 0.1.21. The checks covered the text form, a helper error, success and failure history, and the README review with a local reporting agent. The macOS archives build, but the live macOS install and review check is still pending. See [raw method compatibility](#raw-method-compatibility) and [shipped examples](#shipped-examples) for workflow coverage.
+
+Use `herdr-app` and `hc` on `PATH`. The desktop package does not need Go or the TUI plugin. From the [GitHub release](https://github.com/aorumbayev/herdr-workflows/releases), download `checksums.txt` and the matching `herdr-workflows_VERSION_OS_ARCH.tar.gz` into an empty folder. Use `linux` or `darwin` for your OS and `amd64` or `arm64` for your CPU. In that folder:
 
 ```sh
-app="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-mkdir -p "$app/data/workflows" "$app/mods/workflows"
-go build -o "$app/data/workflows/hwf" ./cmd/herdr-workflows
-cp mods/workflows/main.js mods/workflows/mod.json "$app/mods/workflows/"
-herdr-app check "$app/mods/workflows"
+set -e
+set -- herdr-workflows_*.tar.gz
+awk -v name="$1" '$2 == name {print}' checksums.txt | shasum -a 256 -c -
+tar -xzf "$1"
+sh scripts/desktop-package.sh install
+herdr-app check "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/workflows"
 ```
+
+The mod runs its bundled `mods/workflows/hwf` by absolute path. Close the picker and wait for running workflows before upgrading. Download and verify the new archive in another empty folder, extract it, then run `sh scripts/desktop-package.sh upgrade` from that folder. Reopen **Recent runs**. If you installed the source preview, move its `mods/workflows` folder aside first and use `install`. The package does not use the old `data/workflows/hwf`.
+
+To remove the package, close the picker and run `sh scripts/desktop-package.sh remove` from the extracted archive. This removes the installed helper and mod files. It keeps config, history, workflows, and desktop bindings. If Desktop added editor files or you added other files to the mod folder, the script prints their backup path. No binding is required. If you want a shortcut, add an unused key mapped to `mod.open:workflows` under `global` in the app home's `keys.json`.
+
+## Try the picker
 
 Create `.hwf/workflows/check-message.yaml` in a checkout:
 
@@ -34,6 +43,8 @@ steps:
 4. Run it again with `goodbye`. The first step should succeed and the second should fail. Use **Refresh run** if you open the detail before the run finishes.
 
 The picker captures the original terminal's folder and pane IDs before opening. The helper uses that folder to find repository workflows. Repository workflows take precedence over `~/.hwf/workflows/`. The desktop global config is `data/workflows/config.yaml` in the app home. The repository config layers still apply.
+
+![Workflow rows in the running desktop picker](../preview.png)
 
 History uses the same store as `hwf runs list --json` and `hwf runs get <id> --json`. Its directory defaults to `~/.hwf/state`. Set `HERDR_PLUGIN_STATE_DIR` to select another store.
 

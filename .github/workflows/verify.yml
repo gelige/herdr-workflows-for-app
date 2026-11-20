@@ -44,3 +44,5 @@ jobs:
           install-only: true
       - name: Verify
         run: go tool verify
+      - name: Exercise the native desktop package
+        run: sh scripts/check-desktop-package.sh
