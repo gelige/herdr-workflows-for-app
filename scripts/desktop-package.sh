@@ -2,7 +2,7 @@
 set -eu
 
 package=$(CDPATH='' cd "$(dirname "$0")/.." && pwd)
-app=${HERDR_APP_HOME:-"$HOME/.config/herdr-app"}
+app=${HERDR_APP_HOME:-"${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app"}
 mods=$app/mods
 dest=$mods/workflows
 owned=$dest/.herdr-workflows-package

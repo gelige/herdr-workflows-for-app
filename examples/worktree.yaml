@@ -26,7 +26,7 @@ inputs:
         [
           sh,
           -c,
-          "git for-each-ref --exclude='refs/remotes/*/HEAD' --sort=-committerdate --format='%(refname:short)' refs/heads refs/remotes",
+          "set -eu; refs=$(git for-each-ref --sort=-committerdate --format='%(refname) %(refname:short)' refs/heads refs/remotes); printf '%s\\n' \"$refs\" | awk '$1 !~ /^refs\\/remotes\\/.*\\/HEAD$/ {print $NF}'",
         ]
   # new branch to create at that reference; an existing branch name is checked out as-is instead
   branch:
@@ -46,16 +46,14 @@ inputs:
           import os
           import subprocess
 
-          data = subprocess.check_output(["git", "worktree", "list", "--porcelain", "-z"])
-          # Git lists the main checkout first.
-          for record in data.split(b"\0\0")[1:]:
-              fields = record.split(b"\0")
-              if any(f == b"prunable" or f.startswith(b"prunable ") for f in fields):
-                  continue
-              for field in fields:
-                  if field.startswith(b"branch refs/heads/"):
-                      print(os.fsdecode(field[len(b"branch refs/heads/"):]))
-                      break
+          data = subprocess.check_output(["git", "for-each-ref",
+              "--format=%(refname:lstrip=2)%00%(worktreepath)%00", "refs/heads"])
+          fields = data.split(b"\0")
+          for branch, path in zip(fields[::2], fields[1::2]):
+              if path and os.path.isdir(path):
+                  git = ["git", "-C", path, "rev-parse", "--path-format=absolute"]
+                  if subprocess.check_output(git + ["--git-dir"]) != subprocess.check_output(git + ["--git-common-dir"]):
+                      print(os.fsdecode(branch.lstrip(b"\n")))
   scope:
     type: choice
     description: delete the checkout only, or its branch as well

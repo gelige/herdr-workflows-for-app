@@ -4,6 +4,7 @@ import (
 	"math"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/aorumbayev/herdr-workflows/internal/config"
 	"github.com/aorumbayev/herdr-workflows/internal/engine"
@@ -24,7 +25,7 @@ func TestDesktopLiveSplitPlacement(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	base, err := h.locate(space.Terminal)
+	base, err := h.locateTerminal(space.Terminal)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,16 +54,23 @@ func TestDesktopLiveSplitPlacement(t *testing.T) {
 	}{{base.PaneID, second, .5}, {second, sibling, .7}} {
 		anchor := base
 		anchor.PaneID = pair.a
-		w, err := h.splitWeight(anchor, pair.b, "row")
-		if err != nil || math.Abs(w-pair.sum) > .0001 {
-			t.Fatalf("weight sum %s + %s: %f, want %f (%v)", pair.a, pair.b, w, pair.sum, err)
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			w, err := h.splitWeight(anchor, pair.b, "row")
+			if err == nil && math.Abs(w-pair.sum) <= .0001 {
+				break
+			}
+			if err != nil || time.Now().After(deadline) {
+				t.Fatalf("weight sum %s + %s: %f, want %f (%v)", pair.a, pair.b, w, pair.sum, err)
+			}
+			time.Sleep(30 * time.Millisecond)
 		}
 	}
 	var other struct{ Terminal string }
 	if err := h.do("tab.new", map[string]any{"space": space.Space, "folder": root}, &other); err != nil {
 		t.Fatal(err)
 	}
-	visible, err := h.locate(other.Terminal)
+	visible, err := h.locateTerminal(other.Terminal)
 	if err != nil {
 		t.Fatal(err)
 	}

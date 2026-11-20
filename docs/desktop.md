@@ -16,7 +16,7 @@ set -- herdr-workflows_*.tar.gz
 awk -v name="$1" '$2 == name {print}' checksums.txt | shasum -a 256 -c -
 tar -xzf "$1"
 sh scripts/desktop-package.sh install
-herdr-app check "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/workflows"
+herdr-app check "${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}/mods/workflows"
 ```
 
 The mod runs its bundled `mods/workflows/hwf` by absolute path. Close the picker and wait for running workflows before upgrading. Download and verify the new archive in another empty folder, extract it, then run `sh scripts/desktop-package.sh upgrade` from that folder. Reopen **Recent runs**. If you installed the source preview, move its `mods/workflows` folder aside first and use `install`. The package does not use the old `data/workflows/hwf`.
@@ -42,7 +42,9 @@ steps:
 3. Press Escape. Reopen the picker, select **Recent runs**, and select the same ID. Both steps should show `succeeded`.
 4. Run it again with `goodbye`. The first step should succeed and the second should fail. Use **Refresh run** if you open the detail before the run finishes.
 
-The picker captures the original terminal's folder and pane IDs before opening. The helper uses that folder to find repository workflows. Repository workflows take precedence over `~/.hwf/workflows/`. The desktop global config is `data/workflows/config.yaml` in the app home. The repository config layers still apply.
+The picker captures the original terminal's folder and pane IDs before opening. The helper uses that folder to find the project root. Commands start at that root unless a step sets `cwd`. Repository workflows take precedence over `~/.hwf/workflows/`. The desktop global config is `data/workflows/config.yaml` in the app home. The repository config layers still apply.
+
+The picker keeps dynamic choice lists in private files under `data/workflows/forms` in the app home. It passes a token between input screens. It removes the final snapshot after launch and clears abandoned snapshots older than one day when it saves a new list.
 
 ![Workflow rows in the running desktop picker](../preview.png)
 
@@ -113,6 +115,6 @@ A Linux check called `desktop launch` for all eight unchanged example files in a
 | `worktree` | Create and open succeeded with Git 2.56.0 and no `herdr` CLI on `PATH`. Opening an existing space kept its space, tab, and pane IDs and skipped the child layout. Opening the checkout after closing its space ran the child layout once. |
 | `worktree-layout` | Succeeded for an existing terminal pane. The agent step submitted its command without waiting for readiness. |
 
-The `open` and `delete` forms use Python 3 and `git worktree list --porcelain -z` to list linked checkouts with a local branch. The `create` form uses `git for-each-ref --exclude`. Git 2.34.1 lacks both options. For a new space, `worktree-layout` starts `HERDR_WORKTREE_AGENT` or `claude`. Reopening a space does not restart an agent, even if it has exited.
+The `open` and `delete` forms use Python 3 and `git for-each-ref` to list linked checkouts with a local branch. The worktree forms support Git 2.34.1. For a new space, `worktree-layout` starts `HERDR_WORKTREE_AGENT` or `claude`. Reopening a space does not restart an agent, even if it has exited.
 
 **Delete:** Close any local Desktop space whose folder is the checkout or a folder inside it, then select **delete**. The helper checks `herdr-app ls` for the captured app home. If it cannot check the window, it stops. It does not close terminals or contact a TUI server. Git removes the linked checkout without `--force`. The default keeps the branch. `worktree-and-branch` also requests `git branch -d` after checkout removal.

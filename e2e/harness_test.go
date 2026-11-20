@@ -590,8 +590,10 @@ case "$1 $2" in
   "show-ref --verify") [ "${HWF_E2E_BRANCH_EXISTS:-0}" = 1 ] ;;
   "rev-parse --git-dir") echo .git ;;
   "rev-parse --show-toplevel") pwd ;;
+  "rev-parse --path-format=absolute") echo "$last" ;;
   "remote "*) printf 'origin\nupstream\n' ;;
   "for-each-ref "*)
+    if [ "$last" = refs/heads ]; then printf 'feature-seed\0%s\0\n' "$HERDR_WORKFLOWS_REPO_ROOT"; exit 0; fi
     case "$last" in
       refs/remotes/*) printf '%s/main\n%s/release\n' "${last#refs/remotes/}" "${last#refs/remotes/}" ;;
       *) printf 'main\nfeature-seed\n' ;;

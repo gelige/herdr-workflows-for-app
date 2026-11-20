@@ -27,7 +27,8 @@ inputs:
 steps:
   - id: first
     run: [printf, '%s', '{{inputs.message}}']
-  - run: [test, '{{steps.first.stdout}}', '=', 'expected value']
+  - env: {MESSAGE: '{{steps.first.stdout}}', ROOT: '{{context.cwd}}'}
+    run: 'test "$PWD" = "$ROOT" && test -d .hwf/workflows && test "$MESSAGE" = "expected value"'
 `)
 	writeWorkflow(t, root, "unsupported", `version: v1alpha1
 steps:
@@ -146,7 +147,7 @@ steps:
     run: [printf, '%s', '{{inputs.message}}']
 returns: '{{steps.echo.stdout}}'
 `)
-	if err := os.WriteFile(filepath.Join(root, "choices.sh"), []byte("echo called >> calls\necho main\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "choices.sh"), []byte("echo called >> calls\nawk 'BEGIN {for(i=1;i<=950;i++) printf \"%0140d\\n\",i}'\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	form := func(args ...string) desktopForm {
@@ -164,15 +165,11 @@ returns: '{{steps.echo.stdout}}'
 	if skip := form("--input", "mode=skip"); skip.Prompt != nil || len(skip.Domains) != 0 {
 		t.Fatal(skip)
 	}
-	pick := form("--input", "mode=pick")
-	if pick.Prompt == nil || !pick.Prompt.AllowCustom || strings.Join(pick.Prompt.Options, ",") != "main" {
+	pick := form("--form-session", "", "--input", "mode=pick")
+	if pick.Prompt == nil || !pick.Prompt.AllowCustom || len(pick.Prompt.Options) != 950 || pick.Token == "" || len(pick.Domains) != 0 {
 		t.Fatal(pick)
 	}
-	snapshot, err := json.Marshal(pick.Domains)
-	if err != nil {
-		t.Fatal(err)
-	}
-	args := []string{"--domains", string(snapshot), "--input", "mode=pick", "--input", "branch=custom"}
+	args := []string{"--form-session", pick.Token, "--input", "mode=pick", "--input", "branch=custom"}
 	if done := form(args...); done.Prompt != nil {
 		t.Fatal(done)
 	}

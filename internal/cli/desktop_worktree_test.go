@@ -50,4 +50,11 @@ echo '{"spaces":[{"id":"s","machine":null,"folder":"` + path + `","tabs":[{"acti
 	if err != nil || result["already_open"] != true || result["root_pane"].(map[string]any)["pane_id"] != "p" {
 		t.Fatalf("reopen: %v, %v", result, err)
 	}
+	if err := os.Rename(path, path+".moved"); err != nil {
+		t.Fatal(err)
+	}
+	git("init", "-qb", "demo/topic", path)
+	if _, err := h.rawCall("worktree.open", params); err == nil || !strings.Contains(err.Error(), "no longer matches") {
+		t.Fatalf("accepted replacement repository: %v", err)
+	}
 }

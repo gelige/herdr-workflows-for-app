@@ -71,21 +71,21 @@ export default class Workflows extends View {
     if (!row.error) {
       this.selected = row;
       this.answers = [];
-      this.domains = {};
+      this.token = "";
       this.task(cx, () => this.advance(this.answers));
     }
     cx.notify();
   }
 
   formArgs(answers) {
-    return [this.selected.name, "--domains", JSON.stringify(this.domains),
+    return [this.selected.name, "--form-session", this.token,
       ...answers.flatMap(([name, value]) => ["--input", name + "=" + value])];
   }
 
   async advance(answers) {
     const form = await this.desktop("form", this.formArgs(answers));
     this.answers = answers;
-    this.domains = form.domains;
+    this.token = form.token || "";
     this.prompt = form.prompt;
     if (this.prompt) this.field = InputState.new({ value: this.prompt.default ?? "" });
     this.page = "form";

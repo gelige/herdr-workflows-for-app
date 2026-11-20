@@ -3,6 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -23,6 +25,8 @@ func newDesktopCmd() *cobra.Command {
 	for _, c := range []*cobra.Command{form, launch} {
 		c.Flags().StringArray("input", nil, "workflow input (name=value)")
 		c.Flags().String("domains", "{}", "resolved dynamic choices (JSON)")
+		c.Flags().String("form-session", "", "private desktop form snapshot token")
+		c.MarkFlagsMutuallyExclusive("domains", "form-session")
 	}
 	child := &cobra.Command{Use: "execute <name>", Hidden: true, Args: machineArgs(1), RunE: runDesktop}
 	retry := &cobra.Command{Use: "retry <run-id>", Args: machineArgs(1), RunE: runDesktop}
@@ -76,7 +80,15 @@ func runDesktop(cmd *cobra.Command, args []string) error {
 	}
 	domains, _ := cmd.Flags().GetString("domains")
 	opts := workflow.InputSessionOptions{Config: app.Config, RepoRoot: app.RepoRoot, Specs: wf.Inputs, File: wf.File}
-	if err := json.Unmarshal([]byte(domains), &opts.Domains); err != nil {
+	token, _ := cmd.Flags().GetString("form-session")
+	ref := cmd.Flags().Changed("form-session")
+	dir := filepath.Join(app.Ctx.DesktopHome, "data", "workflows", "forms")
+	if token != "" {
+		opts.Domains, err = readFormSnapshot(dir, token, app.RepoRoot, wf.Name)
+	} else {
+		err = json.Unmarshal([]byte(domains), &opts.Domains)
+	}
+	if err != nil {
 		return machineErr("invalid_request", err.Error())
 	}
 	session := workflow.NewInputSession(opts)
@@ -85,18 +97,38 @@ func runDesktop(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return machineErr("invalid_request", err.Error())
 	}
-	if prompt != nil {
-		in := prompt.Spec
-		return writeMachine(cmd.OutOrStdout(), desktopForm{machineSchemaVersion, true, session.Domains(), &desktopInput{in.Name, in.Type, in.Description, in.Default, prompt.Options, in.AllowCustom}})
+	if form {
+		return showDesktopForm(cmd, session, prompt, formSnapshot{app.RepoRoot, wf.Name, session.Domains()}, dir, token, ref, len(opts.Domains))
 	}
 	collected, err := session.Result()
 	if err != nil {
 		return machineErr("invalid_request", err.Error())
 	}
-	if form {
-		return writeMachine(cmd.OutOrStdout(), desktopForm{machineSchemaVersion, true, collected.Domains, nil})
+	err = launchClaimed(cmd, args[0], collected, app, raw, retryRequest{})
+	if err == nil && token != "" {
+		_ = os.Remove(filepath.Join(dir, token))
 	}
-	return launchClaimed(cmd, args[0], collected, app, raw, retryRequest{})
+	return err
+}
+
+func showDesktopForm(cmd *cobra.Command, session *workflow.InputSession, prompt *workflow.InputPrompt, snapshot formSnapshot, dir, token string, ref bool, previous int) error {
+	out := desktopForm{SchemaVersion: machineSchemaVersion, OK: true, Token: token}
+	if prompt != nil {
+		in := prompt.Spec
+		out.Prompt = &desktopInput{in.Name, in.Type, in.Description, in.Default, prompt.Options, in.AllowCustom}
+	} else if _, err := session.Result(); err != nil {
+		return machineErr("invalid_request", err.Error())
+	}
+	if !ref {
+		out.Domains = snapshot.Domains
+	} else if len(snapshot.Domains) > previous {
+		var err error
+		out.Token, err = writeFormSnapshot(dir, snapshot)
+		if err != nil {
+			return machineErr("form_failed", err.Error())
+		}
+	}
+	return writeMachine(cmd.OutOrStdout(), out)
 }
 
 type desktopForm struct {
@@ -104,6 +136,7 @@ type desktopForm struct {
 	OK            bool                `json:"ok"`
 	Domains       map[string][]string `json:"domains"`
 	Prompt        *desktopInput       `json:"prompt"`
+	Token         string              `json:"token,omitempty"`
 }
 
 type desktopRow struct {

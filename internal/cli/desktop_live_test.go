@@ -55,7 +55,7 @@ func TestDesktopLiveTurns(t *testing.T) {
 	space := app("space.new", "--name", "hwf-turn-test", "--folder", root)
 	defer command("herdr-app", "do", "space.close", "--id", space["space"], "--confirmed", "true")
 	h := desktopHost{config.InvocationContext{DesktopHome: home}}
-	anchor, err := h.locate(space["terminal"])
+	anchor, err := h.locateTerminal(space["terminal"])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,14 +65,19 @@ func TestDesktopLiveTurns(t *testing.T) {
 		t.Helper()
 		return decodeMachine(t, runCLI([]string{"desktop", "launch", name, "--context", context}, root, env, "")).Run["id"].(string)
 	}
-	wait := func(id, outcome string, step int, message string) {
+	wait := func(id, status, outcome string, step int, message string) {
 		t.Helper()
 		end := time.Now().Add(60 * time.Second)
 		for {
 			detail := decodeMachine(t, runCLI([]string{"runs", "get", id, "--json"}, root, env, "")).Run
 			if detail["status"] != "running" {
 				steps := detail["steps"].([]any)
-				if len(steps) <= step || steps[step].(map[string]any)["outcome"] != outcome || !strings.Contains(fmt.Sprint(detail), message) {
+				if detail["status"] != status || len(steps) <= step {
+					t.Fatal(detail)
+				}
+				record := steps[step].(map[string]any)
+				explanation, _ := record["explanation"].(string)
+				if record["outcome"] != outcome || !strings.Contains(explanation, message) {
 					t.Fatal(detail)
 				}
 				return
@@ -123,7 +128,7 @@ while IFS= read -r line; do
   esac
 done
 `)
-	wait(launch("review"), "skipped", 2, "succeeded")
+	wait(launch("review"), "succeeded", "skipped", 2, "")
 	file("tracked", "changed\n")
 	file("gate", "")
 	id := launch("review")
@@ -134,7 +139,7 @@ done
 	if err := os.Remove(filepath.Join(root, "gate")); err != nil {
 		t.Fatal(err)
 	}
-	wait(id, "succeeded", 2, "succeeded")
+	wait(id, "succeeded", "succeeded", 2, "")
 	raw := command("herdr-app", "status")
 	var focus struct {
 		FocusedPane string `json:"focused_pane"`
@@ -159,10 +164,10 @@ steps:
     target: '{{steps.reply.pane_id}}'
     background: true
 `)
-	wait(launch("followup"), "launched", 2, "succeeded")
+	wait(launch("followup"), "succeeded", "launched", 2, "")
 	context = captured
 	file("missing", "")
-	wait(launch("review"), "failed", 2, "managed response file was not written")
+	wait(launch("review"), "failed", "failed", 2, "managed response file was not written")
 	file("verdict", "")
 	writeWorkflow(t, root, "verdict", `version: v1alpha1
 steps:
@@ -175,7 +180,7 @@ steps:
 	if err != nil {
 		t.Fatal(err)
 	}
-	wait(launch("verdict"), "failed", 0, "REJECT")
+	wait(launch("verdict"), "failed", "failed", 0, "REJECT")
 	after, err := h.spaces()
 	if err != nil {
 		t.Fatal(err)
@@ -197,5 +202,5 @@ steps:
     ready_when: /not-ready/
     timeout: 1s
 `)
-	wait(launch("ready"), "failed", 1, "timed out")
+	wait(launch("ready"), "failed", "failed", 1, "timed out")
 }

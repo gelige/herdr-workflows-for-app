@@ -44,6 +44,9 @@ func findLinkedCheckout(repo, branch string) (linkedCheckout, error) {
 	var target linkedCheckout
 	list, err := checkoutGit(repo, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
+		if strings.Contains(err.Error(), "unknown switch") {
+			return linkedFromGitDirs(repo, branch)
+		}
 		return target, err
 	}
 	for record := range strings.SplitSeq(list, "\x00\x00") {
@@ -69,6 +72,52 @@ func findLinkedCheckout(repo, branch string) (linkedCheckout, error) {
 			}
 		}
 		target.path = path
+	}
+	if target.path == "" {
+		return target, fmt.Errorf("no linked checkout for branch %q", branch)
+	}
+	return target, nil
+}
+
+func linkedFromGitDirs(repo, branch string) (linkedCheckout, error) {
+	target := linkedCheckout{root: repo}
+	common, err := checkoutGit(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return target, err
+	}
+	dir := filepath.Join(strings.TrimSuffix(common, "\n"), "worktrees")
+	entries, err := os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return target, err
+	}
+	for _, entry := range entries {
+		admin := filepath.Join(dir, entry.Name())
+		head, err := os.ReadFile(filepath.Join(admin, "HEAD"))
+		if err != nil {
+			return target, err
+		}
+		if strings.TrimSuffix(string(head), "\n") != "ref: refs/heads/"+branch {
+			continue
+		}
+		if target.path != "" {
+			return target, fmt.Errorf("multiple checkouts for branch %q", branch)
+		}
+		if _, err := os.Stat(filepath.Join(admin, "locked")); !os.IsNotExist(err) {
+			return target, fmt.Errorf("cannot remove locked or inaccessible checkout %q", admin)
+		}
+		raw, err := os.ReadFile(filepath.Join(admin, "gitdir"))
+		if err != nil {
+			return target, err
+		}
+		back := strings.TrimSuffix(string(raw), "\n")
+		if !filepath.IsAbs(back) || filepath.Base(back) != ".git" {
+			return target, fmt.Errorf("unexpected linked checkout pointer %q", back)
+		}
+		target.path = filepath.Dir(back)
+		actual, err := checkoutGit(target.path, "rev-parse", "--absolute-git-dir")
+		if err != nil || strings.TrimSuffix(actual, "\n") != admin {
+			return target, fmt.Errorf("checkout %q no longer points to %q", target.path, admin)
+		}
 	}
 	if target.path == "" {
 		return target, fmt.Errorf("no linked checkout for branch %q", branch)

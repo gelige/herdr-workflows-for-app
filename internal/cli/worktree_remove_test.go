@@ -11,7 +11,7 @@ import (
 func TestDesktopRemovalRequiresClosedCleanLinkedCheckout(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, "repo")
-	path := filepath.Join(dir, "topic")
+	path := filepath.Join(dir, "topic\nwith spaces")
 	link := filepath.Join(dir, "alias")
 	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
@@ -23,12 +23,6 @@ func TestDesktopRemovalRequiresClosedCleanLinkedCheckout(t *testing.T) {
 		}
 	}
 	git("init", "-qb", "main")
-	if _, err := checkoutGit(root, "worktree", "list", "--porcelain", "-z"); err != nil {
-		if strings.Contains(err.Error(), "unknown switch") {
-			t.Skip("requires git worktree list -z, as does the workflow form")
-		}
-		t.Fatal(err)
-	}
 	git("-c", "user.name=test", "-c", "user.email=test@localhost", "commit", "--allow-empty", "-qm", "initial")
 	git("worktree", "add", "-b", "topic", "--", path)
 	if err := os.Symlink(path, link); err != nil {

@@ -23,5 +23,5 @@ func LoadDesktopContext(raw string) (AppContext, error) {
 	}
 	root := ResolveRepoRoot(capture.Cwd)
 	cfg, err := loadConfigLayers(root, filepath.Join(capture.AppHome, "data", "workflows", "config.yaml"))
-	return AppContext{RepoRoot: root, Config: cfg, Ctx: InvocationContext{WorkspaceID: capture.Space, TabID: capture.Tab, PaneID: capture.Pane, Cwd: capture.Cwd, DesktopTerminal: capture.Terminal, DesktopHome: capture.AppHome}}, err
+	return AppContext{RepoRoot: root, Config: cfg, Ctx: InvocationContext{WorkspaceID: capture.Space, TabID: capture.Tab, PaneID: capture.Pane, Cwd: root, DesktopTerminal: capture.Terminal, DesktopHome: capture.AppHome}}, err
 }

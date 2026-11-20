@@ -16,7 +16,7 @@ func TestDesktopRawCallsUseLocalIDs(t *testing.T) {
 	h := desktopHost{config.InvocationContext{DesktopHome: dir}}
 	script := `#!/bin/sh
 case "$1" in
-ls) echo '{"spaces":[{"machine":"remote","tabs":[{"id":"remote-tab"}]},{"machine":null,"tabs":[{"id":"tab","terminals":[{"pane":"pane","terminal":"t1","name":"named"}]}]}]}' ;;
+ls) echo '{"spaces":[{"machine":"remote","tabs":[{"id":"remote-tab"}]},{"machine":null,"tabs":[{"id":"tab","terminals":[{"pane":"other","terminal":"t2","name":"pane"},{"pane":"pane","terminal":"t1","name":"named"}]}]}]}' ;;
 do) echo "$2 $3" >> "$HERDR_APP_HOME/calls"
     if test "$2" = tab.rename; then echo 'rename failed' >&2; exit 1; fi ;;
 esac`
@@ -24,6 +24,9 @@ esac`
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
+	if p, err := h.locate("pane"); err != nil || p.Terminal != "t1" {
+		t.Fatalf("captured pane: %+v, %v", p, err)
+	}
 	for _, id := range []string{"", "remote-tab", "pane"} {
 		if _, err := h.rawCall("tab.close", map[string]any{"tab_id": id}); err == nil {
 			t.Fatalf("accepted tab %q", id)

@@ -100,6 +100,9 @@ func (h desktopHost) worktree(method string, p map[string]any) (map[string]any, 
 	}
 	actual, err := filepath.EvalSymlinks(path)
 	if err == nil {
+		err = verifyCheckout(cwd, actual, ref)
+	}
+	if err == nil {
 		label, hasLabel := p["label"].(string)
 		focus, _ := p["focus"].(bool)
 		result, openErr := h.checkoutSpace(actual, label, hasLabel, focus)
@@ -118,6 +121,36 @@ func (h desktopHost) worktree(method string, p map[string]any) (map[string]any, 
 		return nil, fmt.Errorf("created checkout %q; use worktree.open: %w", path, err)
 	}
 	return nil, err
+}
+
+func verifyCheckout(repo, path, ref string) error {
+	gitPath := func(cwd, flag string) (string, error) {
+		out, err := checkoutGit(cwd, "rev-parse", "--path-format=absolute", flag)
+		if err != nil {
+			return "", err
+		}
+		return filepath.EvalSymlinks(strings.TrimSuffix(out, "\n"))
+	}
+	root, err := gitPath(path, "--show-toplevel")
+	if err != nil {
+		return err
+	}
+	common, err := gitPath(repo, "--git-common-dir")
+	if err != nil {
+		return err
+	}
+	other, err := gitPath(path, "--git-common-dir")
+	if err != nil {
+		return err
+	}
+	head, err := checkoutGit(path, "symbolic-ref", "--quiet", "HEAD")
+	if err != nil {
+		return err
+	}
+	if root != path || common != other || strings.TrimSuffix(head, "\n") != ref {
+		return fmt.Errorf("checkout %q no longer matches %s in %q", path, ref, repo)
+	}
+	return nil
 }
 
 func (h desktopHost) addCheckout(cwd, branch, base, path string, existing bool) (string, error) {
@@ -211,7 +244,7 @@ func (h desktopHost) newCheckoutSpace(path, label string, focus bool) (desktopPa
 	if err := h.do("space.new", map[string]any{"folder": path, "machine": "", "focus": focus, "name": label}, &created); err != nil {
 		return desktopPane{}, err
 	}
-	found, err := h.locate(created.Terminal)
+	found, err := h.locateTerminal(created.Terminal)
 	if err != nil {
 		return desktopPane{}, err
 	}

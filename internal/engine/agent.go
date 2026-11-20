@@ -134,7 +134,7 @@ func ReadManagedResponse(path string) (string, error) {
 // AppendResponseInstruction appends instructions to a prompt for a managed
 // agent response. When expect is nil, the function adds only the file-write
 // instruction. Otherwise the function also adds the verdict requirement.
-func AppendResponseInstruction(prompt string, path string, expect *workflow.ExpectSpec) string {
+func AppendResponseInstruction(prompt string, path string, expect *workflow.ExpectSpec, helper string) string {
 	base := fmt.Sprintf("%s\n\nRequired: use your file-write tool to write your full answer as plain UTF-8 text to the absolute path %s, overwriting whatever is there. Do not finish until that file exists with your answer. Write nothing else to that path and do not create other files for it. Printing the answer in chat is not enough.", prompt, path)
 
 	if expect == nil {
@@ -142,7 +142,7 @@ func AppendResponseInstruction(prompt string, path string, expect *workflow.Expe
 	}
 
 	tokens := strings.Join(expect.OneOf, ", ")
-	check := fmt.Sprintf("hwf response check %s --one-of %s", QuotePosixArg(path), strings.Join(expect.OneOf, ","))
+	check := fmt.Sprintf("%s response check %s --one-of %s", QuotePosixArg(helper), QuotePosixArg(path), strings.Join(expect.OneOf, ","))
 	return fmt.Sprintf("%s\n\nRequired verdict: the final non-empty line of that file must be exactly one of these tokens and nothing else: %s. Put your reasoning above it. Before you finish the turn, run `%s` and correct the file until that command exits 0.", base, tokens, check)
 }
 
@@ -926,7 +926,14 @@ func promptTurn(frame *StepFrame, action *workflow.AgentAction, target, label st
 	if err != nil {
 		return fail(err)
 	}
-	if err := send(AppendResponseInstruction(prompt, path, action.Expect), path); err != nil {
+	helper := "hwf"
+	if action.Expect != nil && frame.Opts.Ctx.DesktopHome != "" {
+		helper, err = os.Executable()
+		if err != nil {
+			return fail(err)
+		}
+	}
+	if err := send(AppendResponseInstruction(prompt, path, action.Expect, helper), path); err != nil {
 		return fail(err)
 	}
 	return managedResult(frame, target, path, agentTimeout(action), mode, details, action.Expect)

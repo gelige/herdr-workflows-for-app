@@ -94,6 +94,14 @@ func (h desktopHost) spaces() ([]windowSpace, error) {
 }
 
 func (h desktopHost) locate(target string) (desktopPane, error) {
+	return h.locateID(target, false)
+}
+
+func (h desktopHost) locateTerminal(address string) (desktopPane, error) {
+	return h.locateID(address, true)
+}
+
+func (h desktopHost) locateID(target string, terminal bool) (desktopPane, error) {
 	spaces, err := h.spaces()
 	if err != nil {
 		return desktopPane{}, err
@@ -104,7 +112,11 @@ func (h desktopHost) locate(target string) (desktopPane, error) {
 		}
 		for _, tab := range s.Tabs {
 			for _, t := range tab.Terminals {
-				if target == "" || (t.Pane != target && t.Terminal != target && t.Name != target) {
+				id := t.Pane
+				if terminal {
+					id = t.Terminal
+				}
+				if target == "" || id != target {
 					continue
 				}
 				if t.Pane == "" || t.Terminal == "" || strings.Contains(t.Terminal, "/") ||
@@ -138,7 +150,7 @@ func (h desktopHost) place(o engine.PlaceOpts) (engine.PlacedPane, error) {
 	if err != nil {
 		return zero, err
 	}
-	placed, err := h.locate(created.Terminal)
+	placed, err := h.locateTerminal(created.Terminal)
 	return placed.PlacedPane, err
 }
 
