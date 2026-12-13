@@ -4,7 +4,7 @@ Thanks for contributing to herdr-workflows.
 
 ## Desktop port
 
-The port started at upstream commit `6b876283e6c926db039b60cf75ebfa13274e439a`. Keep Desktop changes in the mod, helper and host adapter where possible. Keep the upstream Go module path.
+Current upstream base: [v0.16.0](https://github.com/aorumbayev/herdr-workflows/releases/tag/v0.16.0) (`2eb7a2a880049a7e25a423885b2c3edb7fbb89a1`). The port started at `6b87628`. Keep Desktop changes in the mod, helper and host adapter where possible. Keep the upstream Go module path.
 
 ### Sync a stable release
 

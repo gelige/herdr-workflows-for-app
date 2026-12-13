@@ -6,7 +6,7 @@ The picker shows the workflow source and sensitivity labels before you select a 
 
 ## Install the desktop package
 
-On Linux amd64, the picker, local commands, agent turns and split placement passed checks with `herdr-app` 0.1.21 and `hc` 0.1.23. Earlier checks with `herdr-app` 0.1.16 and `hc` 0.1.21 covered the text form, a helper error, success and failure history, and the README review with a local reporting agent. Linux arm64 and both macOS targets have build checks only. See [raw method compatibility](#raw-method-compatibility) and [shipped examples](#shipped-examples) for workflow coverage.
+On Linux amd64, the picker, local commands, agent turns and split placement passed checks with `herdr-app` 0.1.21 and `hc` 0.1.23. Earlier checks with `herdr-app` 0.1.16 and `hc` 0.1.21 covered the text form, a helper error, success and failure history, and the README review with a local reporting agent. CI checks the native package on Linux and macOS. Live Desktop checks on Linux arm64 and macOS are pending. See [raw method compatibility](#raw-method-compatibility) and [shipped examples](#shipped-examples) for workflow coverage.
 
 Put `herdr-app` and `hc` on `PATH`. Desktop uses its own helper. You do not need the TUI plugin or `hwf update`.
 
