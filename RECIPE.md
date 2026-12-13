@@ -12,4 +12,4 @@ Open a dialog over a local terminal, choose a workflow from its checkout, and en
 
 **Watch out:** A remote space or a pane without a local terminal cannot launch workflows. Selecting a workflow can run a dynamic choice command. Pass the captured context and collected choice domains back to the helper. Never infer a launch target from later focus. An initial mod check does not exercise the async form.
 
-**Done when:** From a local terminal, run the [two-step check](https://aorumbayev.github.io/herdr-workflows/desktop#try-the-picker) with both inputs. Close and reopen the dialog, find both IDs and inspect the step that failed. Upgrade the package and reopen the same history.
+**Done when:** From a local terminal, run the [two-step check](https://github.com/gelige/herdr-workflows-for-app/blob/main/docs/desktop.md#try-the-picker) with both inputs. Close and reopen the dialog, find both IDs and inspect the step that failed. Upgrade the package and reopen the same history.

@@ -23,6 +23,7 @@ archives:
       - tar.gz
     name_template: "herdr-workflows_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
+      - LICENSE
       - mods/workflows/main.js
       - mods/workflows/mod.json
       - RECIPE.md

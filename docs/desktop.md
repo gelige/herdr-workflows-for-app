@@ -6,9 +6,30 @@ The picker shows the workflow source and sensitivity labels before you select a 
 
 ## Install the desktop package
 
-Tested in a clean Linux amd64 desktop home with `herdr-app` 0.1.16 and `hc` 0.1.21. The checks covered the text form, a helper error, success and failure history, and the README review with a local reporting agent. The macOS archives build, but the live macOS install and review check is still pending. See [raw method compatibility](#raw-method-compatibility) and [shipped examples](#shipped-examples) for workflow coverage.
+On Linux amd64, the picker, local commands, agent turns and split placement passed checks with `herdr-app` 0.1.21 and `hc` 0.1.23. Earlier checks with `herdr-app` 0.1.16 and `hc` 0.1.21 covered the text form, a helper error, success and failure history, and the README review with a local reporting agent. Linux arm64 and both macOS targets have build checks only. See [raw method compatibility](#raw-method-compatibility) and [shipped examples](#shipped-examples) for workflow coverage.
 
-Use `herdr-app` and `hc` on `PATH`. The desktop package does not need Go or the TUI plugin. From the [GitHub release](https://github.com/aorumbayev/herdr-workflows/releases), download `checksums.txt` and the matching `herdr-workflows_VERSION_OS_ARCH.tar.gz` into an empty folder. Use `linux` or `darwin` for your OS and `amd64` or `arm64` for your CPU. In that folder:
+Put `herdr-app` and `hc` on `PATH`. Desktop uses its own helper. You do not need the TUI plugin or `hwf update`.
+
+### Build from source
+
+Before the first Desktop release, use Go 1.27 or later. Run these commands at the root of the `gelige/herdr-workflows-for-app` checkout:
+
+```sh
+set -e
+package=$(mktemp -d)
+mkdir -p "$package/mods/workflows" "$package/scripts"
+go build -o "$package/herdr-workflows" ./cmd/herdr-workflows
+cp mods/workflows/main.js mods/workflows/mod.json "$package/mods/workflows/"
+cp scripts/desktop-package.sh "$package/scripts/"
+sh "$package/scripts/desktop-package.sh" install
+herdr-app check "${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}/mods/workflows"
+```
+
+For a later build, replace `install` with `upgrade`.
+
+### Install a release archive
+
+From the [Desktop releases](https://github.com/gelige/herdr-workflows-for-app/releases), download `checksums.txt` and the matching `herdr-workflows_VERSION_OS_ARCH.tar.gz` into an empty folder. Use `linux` or `darwin` for your OS and `amd64` or `arm64` for your CPU. In that folder:
 
 ```sh
 set -e

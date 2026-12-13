@@ -10,6 +10,7 @@ for path in "$HERDR_APP_HOME/keys.json" "$HERDR_APP_HOME/data/workflows/config.y
   "$HOME/.hwf/workflows/user.yaml" "$HOME/.hwf/state/user"; do echo keep > "$path"; done
 tar -xzf dist/herdr-workflows_*_"$os"_"$arch".tar.gz -C "$work"
 cd "$work"
+test -s LICENSE
 test -s preview.png
 test -s RECIPE.md
 sh scripts/desktop-package.sh install
