@@ -80,12 +80,21 @@ func executeRun(cmd *cobra.Command, req runRequest) error {
 		return err
 	}
 
+	return executeRunIn(cmd, req, app, false)
+}
+
+func executeRunIn(cmd *cobra.Command, req runRequest, app config.AppContext, desktop bool) error {
+	var err error
 	var loaded *workflow.Definition
 	var resume *engine.Resume
 	var retryContext map[string]any
 	var retryOf string
+	deps := liveRunnerDeps()
+	if desktop {
+		deps = desktopRunnerDeps(app.Ctx)
+	}
 	if req.retry != nil {
-		prepared, err := prepareRetry(app, req)
+		prepared, err := prepareRetry(app, req, deps)
 		if err != nil {
 			return err
 		}
@@ -98,6 +107,11 @@ func executeRun(cmd *cobra.Command, req runRequest) error {
 		}
 	}
 
+	if desktop {
+		if err := desktopSupport(loaded); err != nil {
+			return err
+		}
+	}
 	stdout := cmd.OutOrStdout()
 	stderr := cmd.ErrOrStderr()
 
@@ -120,7 +134,7 @@ func executeRun(cmd *cobra.Command, req runRequest) error {
 		RepoRoot:     app.RepoRoot,
 		Config:       app.Config,
 		Ctx:          app.Ctx,
-		Deps:         liveRunnerDeps(),
+		Deps:         deps,
 		Inputs:       req.inputs,
 		Domains:      req.domains,
 		Recorder:     recorder,
@@ -152,7 +166,7 @@ func executeRun(cmd *cobra.Command, req runRequest) error {
 	}
 
 	result, err := engine.RunWorkflow(runOpts)
-	if runIsDetached(cmd) {
+	if !desktop && runIsDetached(cmd) {
 		notifyRunOutcome(recorder.RunID(), workflow.DisplayTitle(loaded.Name, loaded.Title))
 	}
 	if err != nil {

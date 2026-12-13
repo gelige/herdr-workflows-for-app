@@ -54,6 +54,7 @@ Open the console from the picker: `Ctrl+P`, then `c`, then a placement. `beside`
 | `hwf retry <run-id>`                   | Runs a recorded run again with its inputs. `--from-failed`            |
 | `hwf workflow inspect <name>`          | Prints what a workflow prompts for. `--input`, `--resolve`            |
 | `hwf workflow validate <file>`         | Validates a YAML file through the loader. Prints JSON, exits 0 or 1   |
+| `hwf worktree remove --repo <path> --branch <branch> [--scope <scope>]` | Removes a linked checkout from a local workflow step. The runner selects the host. |
 | `hwf workflow import "<...>"`          | Imports a shared bundle. `--to repo\|global`, `--yes`, `--force`      |
 | `hwf init`                             | Writes config. `--global`, `--force`                                  |
 | `hwf launch`                           | Opens the picker popup                                                |

@@ -1,19 +1,23 @@
 <h3 align="center">
   <img src="docs/assets/logo.svg" width="80" alt="herdr-workflows" /><br />
-  herdr-workflows
+  herdr-workflows for Herdr Desktop
 </h3>
 
-<p align="center">Automate repetitive work in herdr</p>
+<p align="center">An unofficial Desktop port by Gelige</p>
 
 <p align="center">
-  <a href="https://aorumbayev.github.io/herdr-workflows/install">Install</a> · <a href="https://aorumbayev.github.io/herdr-workflows/guide">Guide</a> · <a href="https://aorumbayev.github.io/herdr-workflows/examples">Examples</a>
+  <a href="docs/desktop.md#install-the-desktop-package">Install for Desktop</a> · <a href="RECIPE.md">Picker preview</a> · <a href="docs/desktop.md#shipped-examples">Desktop compatibility</a>
 </p>
 
 <p align="center">
-  <img src="docs/assets/workbench.svg" alt="herdr-workflows overview" width="900" />
+  <img src="preview.png" alt="Workflows picker in Herdr Desktop" width="620" />
 </p>
 
 ---
+
+[Gelige](https://github.com/gelige) created and maintains this Desktop port of [herdr-workflows](https://github.com/aorumbayev/herdr-workflows) by Altynbek Orumbayev. See [port maintenance](CONTRIBUTING.md#desktop-port) for the upstream base and update procedure.
+
+[Install the Desktop package](docs/desktop.md#install-the-desktop-package). Open a local terminal in your checkout and run `herdr-app do mod.open --name workflows`. [Try the picker](docs/desktop.md#try-the-picker) with a two-step workflow.
 
 You retype the same sequence every day: run the tests, read the diff, ask an agent to review it. herdr-workflows is a [herdr](https://herdr.dev) plugin that writes that sequence once, as a short YAML file, and starts it from a hotkey. Each step does one of four things:
 
@@ -40,12 +44,14 @@ steps:
       open: beside
 ```
 
-This workflow reads your diff, then opens Claude in a split pane for a review. It skips the review when the diff is empty. Press `prefix+k` to run it.
+This workflow reads your diff, then opens Claude in a split pane for a review. It skips the review when the diff is empty. On Desktop, [configure the agent](docs/desktop.md#place-a-command-or-run-an-agent) and select **Review** in the picker.
 
 > [!IMPORTANT]
 > A workflow file is code that you choose to run. There is no sandbox. Read a workflow before you run it, especially one that another person shared.
 
-## Install
+## Original terminal plugin
+
+The following installation command and shortcuts apply to the upstream TUI plugin. Desktop uses the package above.
 
 You need [herdr](https://herdr.dev) 0.8.2 or later on Linux or macOS. Windows uses WSL2.
 
@@ -57,7 +63,7 @@ hwf init
 
 `hwf init` writes the agents on your `PATH` into `.hwf/config.yaml` as profiles. The [install page](https://aorumbayev.github.io/herdr-workflows/install) covers PATH setup, updates, and config layers.
 
-## Ways to work
+## Ways to work in the TUI
 
 | Command or key   | What it is for                                              |
 | ---------------- | ----------------------------------------------------------- |
@@ -83,4 +89,4 @@ Run `hwf skills show herdr-workflow-create` and hand the text to your agent. The
 
 ## License
 
-MIT
+[MIT](LICENSE)

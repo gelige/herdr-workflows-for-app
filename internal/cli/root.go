@@ -92,10 +92,12 @@ func newRoot() *cobra.Command {
 	root.SetHelpTemplate(rootHelpTemplate())
 	root.AddCommand(
 		newRunCmd(),
+		newDesktopCmd(),
 		newRetryCmd(),
 		newRunsCmd(),
 		newInitCmd(),
 		newWorkflowCmd(),
+		newWorktreeCmd(),
 		newLaunchCmd(),
 		newPickerCmd(),
 		newConsoleCmd(),

@@ -9,12 +9,14 @@ import (
 
 // InvocationContext holds the pane identity that herdr injected for this run.
 type InvocationContext struct {
-	WorkspaceID  string
-	TabID        string
-	PaneID       string
-	WorktreePath string
-	Selection    string
-	Cwd          string
+	DesktopTerminal string
+	DesktopHome     string
+	WorkspaceID     string
+	TabID           string
+	PaneID          string
+	WorktreePath    string
+	Selection       string
+	Cwd             string
 }
 
 type ctxJSON struct {

@@ -55,6 +55,8 @@ Every step has exactly one action: `run`, `agent`, `herdr`, or `workflow`. Every
 
 Inputs arrive as `HWF_<name>` variables. Step results do not. Pass those with `env:`. Local commands also receive `HWF_RUN_ID`, `HWF_WORKFLOW`, and `HWF_CHECKOUT_ROOT`.
 
+In a blocking local command, `"$HERDR_WORKFLOWS_BIN"` runs the same helper executable as the workflow. Its `worktree remove` command reads the host context supplied by the runner. On Desktop it refuses to remove an open checkout. On TUI it asks the server to remove an open worktree workspace, and uses Git if the server reports that the checkout is closed. Neither path forces removal.
+
 A placed command with `open: beside` or `below` runs the argv as one shell-quoted line in the new pane. `open: tab` runs the argv directly.
 
 ### `agent:`

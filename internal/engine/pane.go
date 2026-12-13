@@ -182,6 +182,9 @@ func PlaceEmptyPane(o PlaceOpts) (PlacedPane, error) {
 
 // PlaceCommandPane creates a pane that runs a command.
 func PlaceCommandPane(o PlaceOpts) (PlacedPane, error) {
+	if o.Deps.PlaceProgram != nil {
+		return o.Deps.PlaceProgram(o)
+	}
 	if o.Open == "tab" {
 		workspace, err := requireWorkspace(o)
 		if err != nil {

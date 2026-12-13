@@ -23,7 +23,12 @@ archives:
       - tar.gz
     name_template: "herdr-workflows_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
-      - none*
+      - LICENSE
+      - mods/workflows/main.js
+      - mods/workflows/mod.json
+      - RECIPE.md
+      - preview.png
+      - scripts/desktop-package.sh
 
 checksum:
   name_template: checksums.txt

@@ -259,6 +259,14 @@ func DisplayTitle(name, title string) string {
 	return HumanizeWorkflowName(name)
 }
 
+// Sensitivity reports the catalog warnings for a loaded workflow.
+func (wf *Definition) Sensitivity(repoRoot string) Sensitivity {
+	flags := AnalyzeResolvedSensitivity(Document{Steps: wf.Steps, Returns: wf.Returns, OnFailure: wf.OnFailure}, wf.Name, repoRoot)
+	flags.HasCommands = flags.HasCommands || slices.ContainsFunc(wf.Inputs, func(input InputSpec) bool { return input.DynamicOptions != nil })
+	flags.HasTranscript = flags.HasTranscript || wf.NeedsTranscript
+	return flags
+}
+
 // SensitivityLabels returns the compact trust labels that the UI uses.
 func SensitivityLabels(flags Sensitivity) []string {
 	labels := make([]string, 0, 2+len(flags.SensitiveMethods)+len(flags.UnresolvedChildren))

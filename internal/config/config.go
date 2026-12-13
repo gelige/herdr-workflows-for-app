@@ -38,6 +38,7 @@ type TranscriptExtractor struct {
 // Config is the merged view of all configuration layers. An empty
 // DefaultProfile shows that no layer declared one.
 type Config struct {
+	globalPath     string
 	Profiles       map[string]Profile
 	DefaultProfile string
 	Transcripts    map[string]TranscriptExtractor
@@ -302,11 +303,16 @@ func mergeLayer(into *Config, layer Config) {
 // LoadConfig merges global, then committed repo, then local. A layer of higher
 // precedence replaces full entries by name.
 func LoadConfig(repoRoot string) (Config, error) {
-	merged := emptyConfig()
 	globalPath, err := GlobalConfigPath()
 	if err != nil {
 		return Config{}, err
 	}
+	return loadConfigLayers(repoRoot, globalPath)
+}
+
+func loadConfigLayers(repoRoot, globalPath string) (Config, error) {
+	merged := emptyConfig()
+	merged.globalPath = globalPath
 	repoPath := RepoConfigPath(repoRoot)
 	localPath := RepoLocalConfigPath(repoRoot)
 	defaultProfileFile := ""
@@ -345,10 +351,14 @@ func PathsHint(globalPath, repoPath string) string {
 	return fmt.Sprintf("looked in %s and %s", globalPath, repoPath)
 }
 
-// NoProfilesConfiguredMessage identifies init when there is no profile.
-func NoProfilesConfiguredMessage(globalPath, repoPath string) string {
+func (cfg Config) PathsHint(repoRoot string) string {
+	return PathsHint(cfg.globalPath, RepoConfigPath(repoRoot))
+}
+
+// NoProfilesConfiguredMessage names the config layers used for this checkout.
+func (cfg Config) NoProfilesConfiguredMessage(repoRoot string) string {
 	return fmt.Sprintf("no profiles configured (%s); run `hwf init` or `hwf init --global`",
-		PathsHint(globalPath, repoPath))
+		cfg.PathsHint(repoRoot))
 }
 
 // ResolveProfile gives the merged profile for name, if any.

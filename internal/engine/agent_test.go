@@ -195,7 +195,7 @@ func TestPromptCompositionWithoutExpect(t *testing.T) {
 	originalPrompt := "This is the original prompt"
 	responsePath := "/tmp/response.txt"
 
-	composed := AppendResponseInstruction(originalPrompt, responsePath, (*workflow.ExpectSpec)(nil))
+	composed := AppendResponseInstruction(originalPrompt, responsePath, nil, "hwf")
 
 	if !strings.Contains(composed, originalPrompt) {
 		t.Errorf("composed prompt does not contain original prompt")
@@ -214,7 +214,7 @@ func TestPromptCompositionWithExpect(t *testing.T) {
 		Require: []string{},
 	}
 
-	composed := AppendResponseInstruction(originalPrompt, responsePath, &expect)
+	composed := AppendResponseInstruction(originalPrompt, responsePath, &expect, "hwf")
 
 	// The text must contain the tokens
 	if !strings.Contains(composed, "APPROVE, REJECT") {
@@ -241,18 +241,17 @@ func TestSelfCheckCommandWithSpace(t *testing.T) {
 		Require: []string{},
 	}
 
-	composed := AppendResponseInstruction(originalPrompt, responsePath, &expect)
+	helper := "/app's mod/workflows/hwf"
+	composed := AppendResponseInstruction(originalPrompt, responsePath, &expect, helper)
 
-	cmdPattern := regexp.MustCompile(`run \x60(hwf response check .+?)\x60 and correct`)
+	cmdPattern := regexp.MustCompile(`run \x60(.+? response check .+?)\x60 and correct`)
 	match := cmdPattern.FindStringSubmatch(composed)
 	if len(match) < 2 {
 		t.Fatalf("could not extract command from composed prompt")
 	}
 
 	command := match[1]
-	cmdWithoutHwf := strings.TrimPrefix(command, "hwf ")
-
-	cmd := exec.Command("sh", "-c", "printf '%s\\n' "+cmdWithoutHwf)
+	cmd := exec.Command("sh", "-c", "printf '%s\\n' "+command)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
@@ -261,7 +260,7 @@ func TestSelfCheckCommandWithSpace(t *testing.T) {
 
 	argv := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
 
-	expectedArgv := []string{"response", "check", responsePath, "--one-of", "APPROVE"}
+	expectedArgv := []string{helper, "response", "check", responsePath, "--one-of", "APPROVE"}
 	if !slices.Equal(argv, expectedArgv) {
 		t.Fatalf("shell split produced %v, want %v", argv, expectedArgv)
 	}

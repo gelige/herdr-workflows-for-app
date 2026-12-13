@@ -2,6 +2,8 @@
 
 Install the plugin, then tell it which agents you have.
 
+For Herdr Desktop, use the [desktop package](./desktop.md#install-the-desktop-package).
+
 ## Requirements
 
 | You need                   | Version        |
