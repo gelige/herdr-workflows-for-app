@@ -157,15 +157,13 @@ func TestRunsTickStopsWhenRunFinishes(t *testing.T) {
 	if frozen == "" || frozen == "0s" && m.state.Items[0].ElapsedMs != 0 {
 		t.Fatalf("recorded elapsed missing: %+v", m.state.Items[0])
 	}
-	if !strings.Contains(m.View().Content, frozen) {
+	row := " | live | " + frozen + " "
+	if !strings.Contains(m.View().Content, row) {
 		t.Fatalf("view missing recorded elapsed %q:\n%s", frozen, m.View().Content)
 	}
 	now = started.Add(time.Hour)
-	if climbing := history.FormatElapsed(history.LiveElapsedMs(history.Summary{
-		Status:    "running",
-		StartedAt: startISO,
-	}, now)); strings.Contains(m.View().Content, climbing) && climbing != frozen {
-		t.Fatalf("elapsed kept climbing after finish (%q) view:\n%s", climbing, m.View().Content)
+	if !strings.Contains(m.View().Content, row) {
+		t.Fatalf("elapsed changed after finish (%q) view:\n%s", frozen, m.View().Content)
 	}
 }
 

@@ -28,7 +28,7 @@ steps:
   - id: first
     run: [printf, '%s', '{{inputs.message}}']
   - env: {MESSAGE: '{{steps.first.stdout}}', ROOT: '{{context.cwd}}'}
-    run: 'test "$PWD" = "$ROOT" && test -d .hwf/workflows && test "$MESSAGE" = "expected value"'
+    run: 'test . -ef "$ROOT" && test -d .hwf/workflows && test "$MESSAGE" = "expected value"'
 `)
 	writeWorkflow(t, root, "unsupported", `version: v1alpha1
 steps:
